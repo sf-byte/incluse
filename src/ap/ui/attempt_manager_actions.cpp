@@ -1,5 +1,9 @@
 #include "attempt_manager_popup_helpers.hpp"
 #include <incluse/playback_coordinator.hpp>
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
 
 void AttemptManagerPopup::onTabButton(CCObject* sender) {
     if (m_uiTransitioning || m_rebuildQueued || m_confirmOpen || m_destructiveActionBusy) return;
@@ -301,4 +305,48 @@ void AttemptManagerPopup::onPracticeInfo(CCObject*) {
 void AttemptManagerPopup::onRefresh(CCObject*) {
     if (m_destructiveActionBusy || m_confirmOpen || m_uiTransitioning || m_rebuildQueued) return;
     queueRefreshManagePage_(true);
+}
+
+std::string AttemptManagerPopup::formatTime_(double seconds) {
+    if (!std::isfinite(seconds) || seconds < 0.0) seconds = 0.0;
+
+    const int minutes = static_cast<int>(seconds / 60.0);
+    const double rem = seconds - static_cast<double>(minutes) * 60.0;
+
+    std::ostringstream ss;
+    ss << minutes << ":" << std::setw(6) << std::setfill('0') << std::fixed << std::setprecision(3) << rem;
+    return ss.str();
+}
+
+std::string AttemptManagerPopup::formatPercent_(float percent) {
+    if (!std::isfinite(percent)) percent = 0.f;
+    percent = std::clamp(percent, 0.f, 100.f);
+
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(2) << percent;
+    std::string s = ss.str();
+
+    if (auto dot = s.find('.'); dot != std::string::npos) {
+        while (!s.empty() && s.back() == '0') s.pop_back();
+        if (!s.empty() && s.back() == '.') s.pop_back();
+    }
+
+    return s + "%";
+}
+
+std::string AttemptManagerPopup::formatFloat_(float value, int precision) {
+    if (!std::isfinite(value)) value = 0.f;
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(std::max(0, precision)) << value;
+    return ss.str();
+}
+
+std::string AttemptManagerPopup::attemptKind_(APXAttemptDiskInfo const& a) {
+    if (a.practiceAttempt) return "Practice";
+    if (a.completed) return "Complete";
+    return "Normal";
+}
+
+bool AttemptManagerPopup::isSelected_(std::unordered_set<int> const& set, int serial) {
+    return set.find(serial) != set.end();
 }
