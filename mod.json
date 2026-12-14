@@ -1,0 +1,81 @@
+{
+  "geode": "6.1.0",
+  "gd": {
+    "win": "2.2091",
+    "android": "2.2091",
+    "mac": "2.2091",
+    "ios": "2.2091"
+  },
+  "id": "incluse.incluse",
+  "name": "Incluse",
+  "version": "v1.0.0",
+  "developer": "incluse",
+  "description": "Unifies Death Tracker and Attempt Playback into one read-only dashboard with click-to-play for specific runs.",
+  "dependencies": {
+    "geode.node-ids": {
+      "version": ">=v1.24.0-beta.1",
+      "required": true
+    },
+    "cvolton.level-id-api": {
+      "version": ">=v2.1.0",
+      "required": true
+    },
+    "manshoety.attemptplayback": {
+      "version": ">=v1.0.0",
+      "required": true
+    },
+    "elohmrow.death_tracker": {
+      "version": ">=v3.0.0",
+      "required": true
+    }
+  },
+  "tags": [
+    "gameplay",
+    "utility",
+    "interface",
+    "offline"
+  ],
+  "settings": {
+    "playback-title": {
+      "type": "title",
+      "name": "Playback Engine Settings"
+    },
+    "real-player-objects": {
+      "name": "Real Player Objects",
+      "description": "Number of real player objects used when replaying with multiple ghosts (Replay Best / Practice). Solo run playback only uses 1.",
+      "type": "int",
+      "default": 1000,
+      "min": 250,
+      "max": 5000
+    },
+    "wave-trail-ghost": {
+      "name": "Wave Trail Ghost",
+      "description": "Draw a wave trail for ghosts during playback.",
+      "type": "bool",
+      "default": true
+    },
+    "accurate-high-tps-replay": {
+      "name": "Accurate High TPS Replay",
+      "description": "Processes every recorded frame crossed during replay so rapid clicks are less likely to be skipped.",
+      "type": "bool",
+      "default": false
+    },
+    "allow-platformer": {
+      "name": "Allow Platformer Playback",
+      "description": "Experimental support for playing back recorded platformer attempts.",
+      "type": "bool",
+      "default": false
+    }
+  },
+  "resources": {
+    "spritesheets": {
+      "dt-sheet": [
+        "resources/dt_sheet/*.png"
+      ]
+    },
+    "files": [
+      "resources/sfx/*.ogg",
+      "resources/ap_ui/*.png"
+    ]
+  }
+}

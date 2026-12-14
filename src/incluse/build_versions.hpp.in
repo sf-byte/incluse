@@ -1,0 +1,10 @@
+#pragma once
+
+namespace incluse::build_versions {
+    inline constexpr char const* kExpectedGeodeVersion = "@INCLUSE_EXPECTED_GEODE_VERSION@";
+    inline constexpr char const* kExpectedAttemptPlaybackVersion = "@INCLUSE_EXPECTED_AP_VERSION@";
+    inline constexpr char const* kExpectedDeathTrackerVersion = "@INCLUSE_EXPECTED_DT_VERSION@";
+
+    inline constexpr char const* kAttemptPlaybackModID = "manshoety.attemptplayback";
+    inline constexpr char const* kDeathTrackerModID = "elohmrow.death_tracker";
+}
