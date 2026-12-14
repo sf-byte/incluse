@@ -125,7 +125,7 @@ bool PlaybackCoordinator::dispatchRequest_(ReplayRequest req) {
         dt->onClose(nullptr);
     }
 
-    auto* playScene = PlayLayer::scene(req.targetLevel, false, false);
+    auto* playScene = PlayLayer::scene(req.targetLevel, false);
     if (!playScene) {
         m_pendingRequest.reset();
         SafeModeGuard::get().release();
