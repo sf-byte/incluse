@@ -53,19 +53,27 @@ std::vector<VersionMismatch> collectMismatches() {
         });
     }
 
+    constexpr char const* kCompatDeathTrackerVersion = "v3.1.4";
+    std::string const dtExpectedDisplay =
+        std::string_view(build_versions::kExpectedDeathTrackerVersion) == kCompatDeathTrackerVersion
+            ? std::string(kCompatDeathTrackerVersion)
+            : fmt::format("{} or {}", kCompatDeathTrackerVersion, build_versions::kExpectedDeathTrackerVersion);
+
     if (auto* dtMod = Loader::get()->getLoadedMod(build_versions::kDeathTrackerModID)) {
         auto const dtVer = dtMod->getVersion();
-        if (!versionsMatch(dtVer, build_versions::kExpectedDeathTrackerVersion)) {
+        bool const dtOk = versionsMatch(dtVer, build_versions::kExpectedDeathTrackerVersion) ||
+                          versionsMatch(dtVer, kCompatDeathTrackerVersion);
+        if (!dtOk) {
             mismatches.push_back({
                 "Death Tracker",
-                build_versions::kExpectedDeathTrackerVersion,
+                dtExpectedDisplay,
                 dtVer.toVString()
             });
         }
     } else {
         mismatches.push_back({
             "Death Tracker",
-            build_versions::kExpectedDeathTrackerVersion,
+            dtExpectedDisplay,
             "Not loaded"
         });
     }

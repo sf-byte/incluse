@@ -729,7 +729,7 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
         m_currentOwner = chosen;
         buildCompositeFromAttempt(idx);
 
-        m_currentReplayStartPos = {
+        m_currentReplayStartPos = cocos2d::CCPoint{
             static_cast<float>(chosen->p1.front().x),
             static_cast<float>(chosen->p1.front().y)
         };

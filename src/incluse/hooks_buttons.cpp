@@ -9,13 +9,44 @@
 #include <incluse/versions.hpp>
 #include <nodes/DTLayer.hpp>
 
+#include <algorithm>
+#include <cstdlib>
+
 using namespace geode::prelude;
 
 namespace {
 
+// Standard CCNode watcher attached to level menu scenes so returning from an
+// auto-launched replay cleanly triggers "Back to Incluse" without relying on
+// class-specific GD bindings for onEnterTransitionDidFinish.
+class IncluseSceneReturnWatcher : public cocos2d::CCNode {
+public:
+    static IncluseSceneReturnWatcher* create() {
+        auto* ret = new IncluseSceneReturnWatcher();
+        if (ret && ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+
+    void onEnterTransitionDidFinish() override {
+        CCNode::onEnterTransitionDidFinish();
+        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
+    }
+};
+
+void attachReturnWatcher(CCNode* parent) {
+    if (!parent) return;
+    if (parent->getChildByID("incluse-return-watcher"_spr)) return;
+    if (auto* watcher = IncluseSceneReturnWatcher::create()) {
+        watcher->setID("incluse-return-watcher"_spr);
+        parent->addChild(watcher);
+    }
+}
+
 CCSprite* makeIncluseButtonSprite(CircleBaseSize size) {
-    // Distinct cyan circle with play+skull/recent icon so it stands out alongside
-    // both stock Death Tracker and stock Attempt Playback buttons.
     auto* icon = CCSprite::createWithSpriteFrameName("GJ_playBtn2_001.png");
     if (!icon) {
         icon = CCSprite::createWithSpriteFrameName("GJ_sRecentIcon_001.png");
@@ -55,6 +86,7 @@ class $modify(IncluseLevelInfoLayer, LevelInfoLayer) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
 
         NodeIDs::provideFor(this);
+        attachReturnWatcher(this);
 
         if (auto* leftMenu = typeinfo_cast<CCMenu*>(this->getChildByID("left-side-menu"))) {
             if (!leftMenu->getChildByID("incluse-open-button"_spr)) {
@@ -71,13 +103,7 @@ class $modify(IncluseLevelInfoLayer, LevelInfoLayer) {
             }
         }
 
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
         return true;
-    }
-
-    void onEnterTransitionDidFinish() {
-        LevelInfoLayer::onEnterTransitionDidFinish();
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
     }
 
     void onOpenIncluse(CCObject*) {
@@ -90,6 +116,7 @@ class $modify(IncluseEditLevelLayer, EditLevelLayer) {
         if (!EditLevelLayer::init(level)) return false;
 
         NodeIDs::provideFor(this);
+        attachReturnWatcher(this);
 
         if (auto* actionsMenu = typeinfo_cast<CCMenu*>(this->getChildByID("level-actions-menu"))) {
             if (!actionsMenu->getChildByID("incluse-open-button"_spr)) {
@@ -106,13 +133,7 @@ class $modify(IncluseEditLevelLayer, EditLevelLayer) {
             }
         }
 
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
         return true;
-    }
-
-    void onEnterTransitionDidFinish() {
-        EditLevelLayer::onEnterTransitionDidFinish();
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
     }
 
     void onOpenIncluse(CCObject*) {
@@ -125,6 +146,7 @@ class $modify(IncluseLevelSelectLayer, LevelSelectLayer) {
         if (!LevelSelectLayer::init(page)) return false;
 
         NodeIDs::provideFor(this);
+        attachReturnWatcher(this);
 
         if (auto* infoMenu = typeinfo_cast<CCMenu*>(this->getChildByID("info-menu"))) {
             if (!infoMenu->getChildByID("incluse-open-button"_spr)) {
@@ -141,22 +163,25 @@ class $modify(IncluseLevelSelectLayer, LevelSelectLayer) {
             }
         }
 
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
         return true;
     }
 
-    void onEnterTransitionDidFinish() {
-        LevelSelectLayer::onEnterTransitionDidFinish();
-        incluse::PlaybackCoordinator::get().reopenUnifiedUIIfQueued();
-    }
-
     void onOpenIncluse(CCObject*) {
-        if (!m_scrollLayer) return;
-        int const levelID = m_scrollLayer->m_page + 1;
-        if (auto* glm = GameLevelManager::get()) {
-            if (auto* level = glm->getMainLevel(levelID, false)) {
-                openIncluseForLevel(level);
-            }
+        if (!m_scrollLayer || !m_scrollLayer->m_dynamicObjects) return;
+        int const pageCount = static_cast<int>(m_scrollLayer->m_dynamicObjects->count());
+        if (pageCount <= 0) return;
+
+        int realPage = 0;
+        if (m_scrollLayer->m_page < 0) {
+            int const remainder = std::abs(m_scrollLayer->m_page) % pageCount;
+            realPage = remainder == 0 ? 0 : (pageCount - remainder);
+        } else {
+            realPage = m_scrollLayer->m_page % pageCount;
+        }
+
+        auto* obj = m_scrollLayer->m_dynamicObjects->objectAtIndex(realPage);
+        if (auto* level = typeinfo_cast<GJGameLevel*>(obj)) {
+            openIncluseForLevel(level);
         }
     }
 };

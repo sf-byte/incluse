@@ -91,17 +91,20 @@ bool ReplayEndPopup::init(
     menu->setPosition({ 0.f, 0.f });
     m_mainLayer->addChild(menu);
 
-    auto* replaySpr = ButtonSprite::create("Replay Again", 108, true, "bigFont.fnt", "GJ_button_01.png", 30.f, 0.55f);
+    auto* replaySpr = ButtonSprite::create("Replay Again", "bigFont.fnt", "GJ_button_01.png");
+    replaySpr->setScale(0.55f);
     auto* replayBtn = CCMenuItemSpriteExtra::create(replaySpr, this, menu_selector(ReplayEndPopup::onReplayAgainBtn));
     replayBtn->setPosition({ size.width * 0.5f - 70.f, 54.f });
     menu->addChild(replayBtn);
 
-    auto* backSpr = ButtonSprite::create("Back to Incluse", 118, true, "bigFont.fnt", "GJ_button_02.png", 30.f, 0.52f);
+    auto* backSpr = ButtonSprite::create("Back to Incluse", "bigFont.fnt", "GJ_button_02.png");
+    backSpr->setScale(0.50f);
     auto* backBtn = CCMenuItemSpriteExtra::create(backSpr, this, menu_selector(ReplayEndPopup::onBackToIncluseBtn));
     backBtn->setPosition({ size.width * 0.5f + 70.f, 54.f });
     menu->addChild(backBtn);
 
-    auto* exitSpr = ButtonSprite::create("Exit", 80, true, "bigFont.fnt", "GJ_button_06.png", 26.f, 0.55f);
+    auto* exitSpr = ButtonSprite::create("Exit", "bigFont.fnt", "GJ_button_06.png");
+    exitSpr->setScale(0.55f);
     auto* exitBtn = CCMenuItemSpriteExtra::create(exitSpr, this, menu_selector(ReplayEndPopup::onExitBtn));
     exitBtn->setPosition({ size.width * 0.5f, 20.f });
     menu->addChild(exitBtn);

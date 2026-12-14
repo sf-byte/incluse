@@ -237,7 +237,8 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_labelsBtnSpr = nullptr;
     m_editLayoutBtnSpr = nullptr;
 
-    auto recordingsSpr = ButtonSprite::create("Recordings", 86, true, "bigFont.fnt", "GJ_button_01.png", 28.f, 0.45f);
+    auto recordingsSpr = ButtonSprite::create("Recordings", "bigFont.fnt", "GJ_button_01.png");
+    recordingsSpr->setScale(0.45f);
     auto recordingsBtn = CCMenuItemSpriteExtra::create(
         recordingsSpr,
         this,
@@ -246,7 +247,8 @@ bool DTLayer::init(GJGameLevel* const& level) {
     recordingsBtn->setID("incluse-recordings-button"_spr);
     m_bottomRightMenu->addChild(recordingsBtn);
 
-    auto playbackSettingsSpr = ButtonSprite::create("Playback", 76, true, "bigFont.fnt", "GJ_button_02.png", 28.f, 0.45f);
+    auto playbackSettingsSpr = ButtonSprite::create("Playback", "bigFont.fnt", "GJ_button_02.png");
+    playbackSettingsSpr->setScale(0.45f);
     auto playbackSettingsBtn = CCMenuItemSpriteExtra::create(
         playbackSettingsSpr,
         this,

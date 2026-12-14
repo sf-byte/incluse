@@ -158,18 +158,25 @@ GJGameLevel* findLevelByDeathTrackerKey(std::string_view dtLevelKey, GJGameLevel
     }
 
     if (typePart == "local") {
-        if (auto* glm = GameLevelManager::get()) {
-            return glm->getMainLevel(idVal, false);
+        if (auto* glm = GameLevelManager::sharedState()) {
+            return glm->getMainLevel(idVal, true);
         }
         return nullptr;
     }
 
-    if (auto* glm = GameLevelManager::get()) {
+    if (auto* glm = GameLevelManager::sharedState()) {
+        if (typePart == "daily") {
+            if (auto* savedDaily = glm->getSavedDailyLevelFromLevelID(idVal)) {
+                return savedDaily;
+            }
+        }
+        if (typePart == "gauntlet") {
+            if (auto* savedGauntlet = glm->getSavedGauntletLevel(idVal)) {
+                return savedGauntlet;
+            }
+        }
         if (auto* saved = glm->getSavedLevel(idVal)) {
             return saved;
-        }
-        if (auto* savedDaily = glm->getSavedDailyLevel(idVal)) {
-            return savedDaily;
         }
     }
     return nullptr;
