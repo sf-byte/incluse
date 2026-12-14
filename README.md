@@ -4,8 +4,9 @@
 This is not an example of my programming, rather just a fun personal project, that I hope other people may be able to use to have fun*
 
 All building and testing I do is on windows, there may be issues with other operating systems at the moment.
+If anyone wants to join me in making this, maybe in the future, maybe for otger platform testing and fixes.
 
-Incluse is a Geode mod that brings **Death Tracker** (`elohmrow.death_tracker`) and **Attempt Playback** (`manshoety.attemptplayback`) together into one screen, so you can click on any tracked run and actually watch that specific attempt play back—and see your Death Tracker stats while browsing recordings.
+Incluse is a Geode mod that brings **Death Tracker** (`elohmrow.death_tracker`) and **Attempt Playback** (`manshoety.attemptplayback`) together into one screen, so you can click on any tracked run and actually watch that specific attempt play back, and see your Death Tracker stats while browsing recordings.
 
 It runs right alongside both official mods (both are required dependencies) and adds its own button on the level screen and pause menu, so you can keep using the regular mods as normal.
 
