@@ -126,12 +126,14 @@ jobs:
               print(f"No prior semver release found; using mod.json version: {effective_version}")
 
           # 2. Select platforms to rebuild from commit message (or workflow_dispatch input)
+          # macOS and iOS cross-compile on ubuntu-latest via geode-sdk/build-geode-mod-docker@v1
+          # to avoid macos-latest runner availability/queue issues.
           all_configs = [
-              {"name": "Windows", "os": "windows-2022", "target": ""},
-              {"name": "macOS", "os": "macos-latest", "target": ""},
-              {"name": "iOS", "os": "macos-latest", "target": "iOS"},
-              {"name": "Android32", "os": "ubuntu-latest", "target": "Android32"},
-              {"name": "Android64", "os": "ubuntu-latest", "target": "Android64"},
+              {"name": "Windows", "os": "windows-2022", "target": "", "docker": False},
+              {"name": "macOS", "os": "ubuntu-latest", "target": "mac", "docker": True},
+              {"name": "iOS", "os": "ubuntu-latest", "target": "ios", "docker": True},
+              {"name": "Android32", "os": "ubuntu-latest", "target": "Android32", "docker": False},
+              {"name": "Android64", "os": "ubuntu-latest", "target": "Android64", "docker": False},
           ]
 
           event_name = os.environ.get("EVENT_NAME", "")
@@ -209,10 +211,19 @@ jobs:
           '
 
       - name: Build the mod
+        if: ${{ !matrix.config.docker }}
         uses: geode-sdk/build-geode-mod@main
         with:
           sdk: stable
           combine: true
+          target: ${{ matrix.config.target }}
+
+      - name: Cross-compile Apple target on Linux
+        if: ${{ matrix.config.docker }}
+        uses: geode-sdk/build-geode-mod-docker@v1
+        with:
+          sdk: given
+          upload: true
           target: ${{ matrix.config.target }}
 
   package:
@@ -223,20 +234,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Combine multi-platform builds
-        if: needs.select.outputs.count != '1'
-        uses: geode-sdk/build-geode-mod/combine@main
-        id: combine
-        with:
-          zstd: false
-          optimize-pngs: true
-
-      - name: Download single-platform build
-        if: needs.select.outputs.count == '1'
+      - name: Download built platform artifacts
         uses: actions/download-artifact@v4
         with:
-          merge-multiple: true
-          path: single-build
+          path: raw-builds
 
       - name: Package all platforms into incluse-{version}.geode
         id: prep
@@ -245,9 +246,7 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           CUR_RUN_ID: ${{ github.run_id }}
-          COUNT: ${{ needs.select.outputs.count }}
           EFFECTIVE_VERSION: ${{ needs.select.outputs.version }}
-          COMBINED_OUTPUT: ${{ steps.combine.outputs.build-output }}
         run: |
           python3 - <<'PY'
           import glob
@@ -269,30 +268,9 @@ jobs:
           os.makedirs("dist", exist_ok=True)
           final_geode = os.path.join("dist", f"{release_name}.geode")
 
-          source_geode = None
-          if os.environ.get("COUNT") == "1":
-              candidates = glob.glob("single-build/**/*.geode", recursive=True)
-              if candidates:
-                  source_geode = candidates[0]
-          else:
-              combined_out = os.environ.get("COMBINED_OUTPUT", "")
-              if combined_out and os.path.isfile(combined_out):
-                  source_geode = combined_out
-              elif combined_out and os.path.isdir(combined_out):
-                  candidates = glob.glob(os.path.join(combined_out, "**", "*.geode"), recursive=True)
-                  if candidates:
-                      source_geode = candidates[0]
-
-          if not source_geode:
-              candidates = [
-                  p for p in glob.glob("**/*.geode", recursive=True)
-                  if not p.startswith("dist/")
-              ]
-              if not candidates:
-                  raise RuntimeError("Could not locate built .geode file")
-              source_geode = candidates[0]
-
-          shutil.copy2(source_geode, final_geode)
+          built_geodes = sorted(glob.glob("raw-builds/**/*.geode", recursive=True))
+          if not built_geodes:
+              raise RuntimeError("Could not locate any built .geode files in raw-builds/")
 
           expected_binaries = [
               f"{mod_id}.dll",
@@ -301,15 +279,61 @@ jobs:
               f"{mod_id}.android32.so",
               f"{mod_id}.android64.so",
           ]
+          optional_companions = [
+              f"{mod_id}.pdb",
+          ]
+
+          def unpack_geode_to_dir(geode_path: str, out_dir: str):
+              os.makedirs(out_dir, exist_ok=True)
+              try:
+                  with zipfile.ZipFile(geode_path, "r") as zf:
+                      zf.extractall(out_dir)
+                  return
+              except Exception:
+                  res = subprocess.run(
+                      ["7z", "x", "-y", geode_path, f"-o{out_dir}"],
+                      capture_output=True,
+                      text=True,
+                  )
+                  if res.returncode != 0:
+                      raise RuntimeError(f"Failed to unpack {geode_path}: {res.stderr}")
+
+          stage_dir = tempfile.mkdtemp(prefix="incluse-stage-")
+          sources_log = {}
+
+          # Unpack first built .geode as base (mod.json, about.md, changelog.md, resources, etc.)
+          unpack_geode_to_dir(built_geodes[0], stage_dir)
+          for b in expected_binaries:
+              if os.path.isfile(os.path.join(stage_dir, b)):
+                  sources_log[b] = "rebuilt in this run"
+
+          # Merge binaries from all remaining built .geode artifacts in this run
+          for gpath in built_geodes[1:]:
+              with tempfile.TemporaryDirectory() as sub_dir:
+                  unpack_geode_to_dir(gpath, sub_dir)
+                  for b in expected_binaries + optional_companions:
+                      cand = os.path.join(sub_dir, b)
+                      if os.path.isfile(cand):
+                          shutil.copy2(cand, os.path.join(stage_dir, b))
+                          if b in expected_binaries:
+                              sources_log[b] = "rebuilt in this run"
+
+          # Ensure stamped version in staged mod.json
+          staged_mod_json = os.path.join(stage_dir, "mod.json")
+          if os.path.isfile(staged_mod_json):
+              with open(staged_mod_json, "r", encoding="utf-8") as f:
+                  staged_meta = json.load(f)
+              if staged_meta.get("version") != version:
+                  staged_meta["version"] = version
+                  with open(staged_mod_json, "w", encoding="utf-8") as f:
+                      json.dump(staged_meta, f, indent=2)
+                      f.write("\n")
 
           def current_members():
-              with zipfile.ZipFile(final_geode, "r") as zf:
-                  return set(zf.namelist())
-
-          sources_log = {}
-          for b in expected_binaries:
-              if b in current_members():
-                  sources_log[b] = "rebuilt in this run"
+              return {
+                  name for name in os.listdir(stage_dir)
+                  if os.path.isfile(os.path.join(stage_dir, name))
+              }
 
           def extract_members_from_geode(data: bytes, wanted: list[str]) -> dict[str, bytes]:
               found = {}
@@ -353,12 +377,13 @@ jobs:
               if not extracted:
                   return
 
-              with zipfile.ZipFile(final_geode, "a", compression=zipfile.ZIP_DEFLATED) as dst_zf:
-                  for member, raw in extracted.items():
-                      if member not in current_members():
-                          dst_zf.writestr(member, raw)
-                          sources_log[member] = f"backfilled from {label}"
-                          print(f"Backfilled {member} from {label}")
+              for member, raw in extracted.items():
+                  dst_path = os.path.join(stage_dir, member)
+                  if not os.path.isfile(dst_path):
+                      with open(dst_path, "wb") as bf:
+                          bf.write(raw)
+                      sources_log[member] = f"backfilled from {label}"
+                      print(f"Backfilled {member} from {label}")
 
           repo = os.environ["REPO"]
 
@@ -435,6 +460,16 @@ jobs:
                                       )
                       except Exception as exc:
                           print(f"Could not inspect artifact {art_name}: {exc}")
+
+          with zipfile.ZipFile(final_geode, "w", compression=zipfile.ZIP_DEFLATED) as out_zf:
+              for root, dirs, files in os.walk(stage_dir):
+                  dirs.sort()
+                  for fname in sorted(files):
+                      full_path = os.path.join(root, fname)
+                      rel_path = os.path.relpath(full_path, stage_dir).replace(os.sep, "/")
+                      out_zf.write(full_path, rel_path)
+
+          shutil.rmtree(stage_dir, ignore_errors=True)
 
           print(f"=== Package summary for {final_geode} ===")
           for b in expected_binaries:
