@@ -160,7 +160,11 @@ GJGameLevel* findLevelByDeathTrackerKey(std::string_view dtLevelKey, GJGameLevel
                 }
             }
         }
+#if !defined(GEODE_IS_IOS)
         return LevelTools::getLevel(idVal, false);
+#else
+        return nullptr;
+#endif
     }
 
     if (auto* glm = GameLevelManager::sharedState()) {
