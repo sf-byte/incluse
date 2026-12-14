@@ -1,17 +1,15 @@
 #include "ghost_manager.hpp"
 
 float Ghosts::getPlaybackOnlyPastPercentThreshold() {
-        auto* mod = Mod::get();
-        if (!mod->hasSavedValue("ghosts-passed-percent-threshold")) setPlaybackOnlyPastPercentThreshold(20);
-        else {
-            m_GhostsPassedPercentThreshold = mod->getSavedValue<float>("ghosts-passed-percent-threshold");
-        }
+        auto* mod = stockAttemptPlaybackMod_();
+        m_GhostsPassedPercentThreshold = (mod && mod->hasSavedValue("ghosts-passed-percent-threshold"))
+            ? mod->getSavedValue<float>("ghosts-passed-percent-threshold")
+            : 20.f;
         return m_GhostsPassedPercentThreshold;
     }
 
 void Ghosts::setPlaybackOnlyPastPercentEnabled(bool on) {
         m_onlyShowGhostsThatPassedPercent = on;
-        Mod::get()->setSavedValue("only-show-ghosts-that-passed-percent", on);
 
         m_attemptCountsDirty = true;
         buildGhostThatPassedPercentSerialList();
@@ -20,7 +18,6 @@ void Ghosts::setPlaybackOnlyPastPercentEnabled(bool on) {
 
 void Ghosts::setPlaybackOnlyPastPercentThreshold(float percent) {
         m_GhostsPassedPercentThreshold = percent;
-        Mod::get()->setSavedValue("ghosts-passed-percent-threshold", percent);
 
         m_attemptCountsDirty = true;
         buildGhostThatPassedPercentSerialList();
@@ -59,7 +56,6 @@ void Ghosts::setIncludeNoclip(bool on, bool configuringBestPreload) {
         m_replayKind == ReplayKind::BestSingle && m_replayOwnerSerial <= 0;
     if (m_includeNoclip == on || m_preloadActive || ((playback || botActive) && !configuring)) return;
     m_includeNoclip = on;
-    Mod::get()->setSavedValue("include-noclip", on);
     cancelPreloadAttempts(true);
     invalidateAttemptCounts();
     rebuildGridPreloadedSet_();

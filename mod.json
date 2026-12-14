@@ -38,38 +38,6 @@
     "interface",
     "offline"
   ],
-  "settings": {
-    "playback-title": {
-      "type": "title",
-      "name": "Playback Engine Settings"
-    },
-    "real-player-objects": {
-      "name": "Real Player Objects",
-      "description": "Number of real player objects used when replaying with multiple ghosts (Replay Best / Practice). Solo run playback only uses 1.",
-      "type": "int",
-      "default": 1000,
-      "min": 250,
-      "max": 5000
-    },
-    "wave-trail-ghost": {
-      "name": "Wave Trail Ghost",
-      "description": "Draw a wave trail for ghosts during playback.",
-      "type": "bool",
-      "default": true
-    },
-    "accurate-high-tps-replay": {
-      "name": "Accurate High TPS Replay",
-      "description": "Processes every recorded frame crossed during replay so rapid clicks are less likely to be skipped.",
-      "type": "bool",
-      "default": false
-    },
-    "allow-platformer": {
-      "name": "Allow Platformer Playback",
-      "description": "Experimental support for playing back recorded platformer attempts.",
-      "type": "bool",
-      "default": false
-    }
-  },
   "resources": {
     "spritesheets": {
       "dt-sheet": [

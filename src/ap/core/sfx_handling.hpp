@@ -15,11 +15,9 @@
 #include "geode6_path_compat.hpp"
 
 static std::filesystem::path explodeSfxDir_() {
-    auto* mod = Mod::get();
-    if (!mod) {
-        log::warn("[GhostSFX] Mod::get() was null");
-        return {};
-    }
+    // [INCLUSE] Read custom explode SFX directly from stock Attempt Playback's save directory (read-only).
+    auto* mod = geode::Loader::get()->getLoadedMod("manshoety.attemptplayback");
+    if (!mod) return {};
 
     const auto saveDir = attemptplayback::pathcompat::toStdOrLog(
         mod->getSaveDir(), "[GhostSFX]", "save"
@@ -28,15 +26,9 @@ static std::filesystem::path explodeSfxDir_() {
     auto dir = saveDir / "ghost-explode-sfx";
 
     std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    if (ec) {
-        log::warn(
-            "[GhostSFX] create_directories failed: {} ({})",
-            attemptplayback::pathcompat::toUtf8(dir),
-            ec.message()
-        );
+    if (!std::filesystem::is_directory(dir, ec) || ec) {
+        return {};
     }
-
     return dir;
 }
 
@@ -176,151 +168,14 @@ static ExplodeSfxSyncResult syncBundledExplodeSfxIntoCustomDir_(
     bool overwriteExisting = false,
     bool overwriteIfZeroBytes = true
 ) {
-    ExplodeSfxSyncResult r{};
-
-    auto* mod = Mod::get();
-    if (!mod) return r;
-
-    const auto dstDir = explodeSfxDir_();
-    if (dstDir.empty()) return r;
-
-    const auto resDir = attemptplayback::pathcompat::toStdOrLog(
-        mod->getResourcesDir(), "[GhostSFX]", "resources"
-    );
-    if (resDir.empty()) return r;
-
-    static constexpr const char* kSeedFiles[] = {
-        "explode_vine.ogg",
-        "explode_vineShort.ogg",
-        "explode_11.ogg",
-        "explode_baba.ogg",
-        "explode_bruh.ogg",
-        "explode_ahh.ogg",
-        "explode_sans.ogg",
-        "explode_taco.ogg",
-        "explode_what.ogg",
-    };
-
-    for (auto* name : kSeedFiles) {
-        std::filesystem::path dst = dstDir / name;
-
-        std::filesystem::copy_options mode = std::filesystem::copy_options::skip_existing;
-        std::error_code ec;
-
-        ec.clear();
-        const bool exists = std::filesystem::exists(dst, ec);
-        if (ec) {
-            log::warn(
-                "[GhostSFX] exists failed for {}: {}",
-                attemptplayback::pathcompat::toUtf8(dst),
-                ec.message()
-            );
-            continue;
-        }
-
-        bool shouldOverwrite = overwriteExisting;
-
-        if (!shouldOverwrite && exists && overwriteIfZeroBytes) {
-            ec.clear();
-            auto sz = std::filesystem::file_size(dst, ec);
-            if (ec) {
-                log::warn(
-                    "[GhostSFX] file_size failed for {}: {}",
-                    attemptplayback::pathcompat::toUtf8(dst),
-                    ec.message()
-                );
-            }
-            else if (sz == 0) {
-                shouldOverwrite = true;
-            }
-        }
-
-        if (exists && !shouldOverwrite) {
-            r.skipped++;
-            continue;
-        }
-
-        if (shouldOverwrite) {
-            mode = std::filesystem::copy_options::overwrite_existing;
-        }
-
-        std::filesystem::path src = resDir / name;
-        ec.clear();
-        const bool srcExists = std::filesystem::exists(src, ec);
-        if (ec) {
-            log::warn(
-                "[GhostSFX] exists failed for {}: {}",
-                attemptplayback::pathcompat::toUtf8(src),
-                ec.message()
-            );
-            continue;
-        }
-
-        if (!srcExists) {
-            auto found = findModResourceByFilename_(resDir, name);
-            if (!found) {
-                r.missing++;
-                log::warn("[GhostSFX] Bundled seed file missing in resources: {}", name);
-                continue;
-            }
-            src = *found;
-        }
-
-        ec.clear();
-        bool copied = std::filesystem::copy_file(src, dst, mode, ec);
-        if (ec) {
-            log::warn(
-                "[GhostSFX] copy_file failed '{}' -> '{}': {}",
-                attemptplayback::pathcompat::toUtf8(src),
-                attemptplayback::pathcompat::toUtf8(dst),
-                ec.message()
-            );
-            continue;
-        }
-
-        if (!copied) {
-            log::warn(
-                "[GhostSFX] copy_file returned false '{}' -> '{}'",
-                attemptplayback::pathcompat::toUtf8(src),
-                attemptplayback::pathcompat::toUtf8(dst)
-            );
-            continue;
-        }
-
-        if (shouldOverwrite && exists) r.overwritten++;
-        else r.copied++;
-    }
-
-    return r;
+    // [INCLUSE] Strictly read-only: custom SFX directory is managed in Attempt Playback's UI.
+    (void)overwriteExisting;
+    (void)overwriteIfZeroBytes;
+    return ExplodeSfxSyncResult{};
 }
 
-// Don't use currently but this places custom sounds once on install
 static void seedDefaultCustomExplodeSfxOnce_() {
-    auto* mod = Mod::get();
-    if (!mod) return;
-
-    static constexpr const char* kSeedKey = "seeded-custom-explode-sfx-v1";
-
-    if (mod->hasSavedValue(kSeedKey) && mod->getSavedValue<bool>(kSeedKey)) {
-        return;
-    }
-
-    std::vector<std::string> existing;
-    std::filesystem::file_time_type dummy{};
-    refreshCustomExplodeSfx_(existing, dummy);
-
-    if (!existing.empty()) {
-        mod->setSavedValue(kSeedKey, true);
-        return;
-    }
-
-    auto res = syncBundledExplodeSfxIntoCustomDir_(
-        /*overwriteExisting=*/false,
-        /*overwriteIfZeroBytes=*/true
-    );
-    (void)res;
-
-    mod->setSavedValue(kSeedKey, true);
+    // [INCLUSE] Strictly read-only.
 }
 
 struct ActiveSfx {

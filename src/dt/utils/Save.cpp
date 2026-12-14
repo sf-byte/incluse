@@ -103,7 +103,7 @@ std::vector<DTLayoutPreset> Save::getLayoutPresets() {
 void Save::setLayoutPresets(const std::vector<DTLayoutPreset>&) {}
 
 OverlayLabelSettings Save::getOverlayLabels() {
-    return getDefaultOverlayLabels();
+    return getDtSavedOr<OverlayLabelSettings>("overlayLabels", getDefaultOverlayLabels());
 }
 void Save::setOverlayLabels(const OverlayLabelSettings&) {}
 

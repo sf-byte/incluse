@@ -49,6 +49,12 @@ configure_file(
 )
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
+list(REMOVE_ITEM SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ap/ui/playback_mod_menu_popup.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ap/ui/ghost_settings_popup.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ap/ui/tabbed_settings_popup.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ap/ui/animated_switch.cpp"
+)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 
 target_include_directories(${PROJECT_NAME} PRIVATE
@@ -82,14 +88,3 @@ CPMAddPackage("gh:dankmeme01/cue#main")
 target_link_libraries(${PROJECT_NAME} cue)
 
 setup_geode_mod(${PROJECT_NAME})
-
-if (MSVC)
-    set_source_files_properties(
-        src/ap/ui/ghost_settings_popup.cpp
-        src/ap/ui/tabbed_settings_popup.cpp
-        src/ap/ui/playback_mod_menu_popup.cpp
-        PROPERTIES
-            SKIP_PRECOMPILE_HEADERS ON
-            COMPILE_OPTIONS "$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/Od>"
-    )
-endif()

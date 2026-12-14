@@ -396,9 +396,17 @@ public:
         m_lastAppliedPlayLayerGhostTextVisible = false;
     }
 
+    static geode::Mod* stockAttemptPlaybackMod_() {
+        if (auto* apMod = geode::Loader::get()->getLoadedMod("manshoety.attemptplayback")) {
+            return apMod;
+        }
+        return geode::Mod::get();
+    }
+
+    void syncSettingsFromStockAttemptPlayback_();
+
     void setPlayLayerGhostTextEnabled(bool enabled) {
         m_showPlayLayerGhostText = enabled;
-        Mod::get()->setSavedValue("ghost-text-enabled", enabled);
         updatePlayLayerGhostTextLabel_();
     }
 
@@ -417,7 +425,6 @@ public:
 
     void setGhostTextMode(GhostTextPreset mode) {
         m_ghostTextMode = mode;
-        Mod::get()->setSavedValue("ghost-text-mode", static_cast<int64_t>(mode));
         rebuildGhostTextString_();
         updatePlayLayerGhostTextLabel_();
     }
@@ -433,29 +440,24 @@ public:
 
     void setPlayLayerGhostTextPos(cocos2d::CCPoint pos) {
         m_playLayerGhostTextPos = pos;
-        Mod::get()->setSavedValue("ghost-text-x", static_cast<int64_t>(std::lround(pos.x)));
-        Mod::get()->setSavedValue("ghost-text-y", static_cast<int64_t>(std::lround(pos.y)));
         updatePlayLayerGhostTextLabel_();
     }
     cocos2d::CCPoint getPlayLayerGhostTextPos() const { return m_playLayerGhostTextPos; }
 
     void setPlayLayerGhostTextScale(float scale) {
         m_playLayerGhostTextScale = std::clamp(scale, 0.15f, 1.25f);
-        Mod::get()->setSavedValue("ghost-text-scale-percent", static_cast<int64_t>(std::lround(m_playLayerGhostTextScale * 100.f)));
         updatePlayLayerGhostTextLabel_();
     }
     float getPlayLayerGhostTextScale() const { return m_playLayerGhostTextScale; }
 
     void setPlayLayerGhostTextOpacity(int opacityValue) {
         m_playLayerGhostTextOpacity = static_cast<uint8_t>(std::clamp(opacityValue, 0, 255));
-        Mod::get()->setSavedValue("ghost-text-opacity", static_cast<int64_t>(m_playLayerGhostTextOpacity));
         updatePlayLayerGhostTextLabel_();
      }
     int getPlayLayerGhostTextOpacity() const { return static_cast<int>(m_playLayerGhostTextOpacity); }
 
     void setGhostTextFlashOnDeath(bool enabled) {
         m_ghostTextFlashOnDeath = enabled;
-        Mod::get()->setSavedValue("ghost-text-flash-on-death", enabled);
     }
     bool isGhostTextFlashOnDeath() const { return m_ghostTextFlashOnDeath; }
 
@@ -492,14 +494,12 @@ public:
 
     void setDeathMarkersEnabled(bool enabled) {
         m_showDeathMarkers = enabled;
-        Mod::get()->setSavedValue("death-markers-enabled", enabled);
         redrawDeathMarkers_();
     }
     bool areDeathMarkersEnabled() const { return m_showDeathMarkers; }
 
     void setDeathMarkerSize(float size) {
         m_deathMarkerSize = std::clamp(size, 4.f, 40.f);
-        Mod::get()->setSavedValue("death-marker-size", static_cast<int64_t>(std::lround(m_deathMarkerSize)));
         redrawDeathMarkers_();
     }
     float getDeathMarkerSize() const { return m_deathMarkerSize; }
@@ -509,7 +509,6 @@ public:
 
     void setDeathMarkerOpacity(int opacityValue) {
         m_deathMarkerOpacity = static_cast<uint8_t>(std::clamp(opacityValue, 0, 255));
-        Mod::get()->setSavedValue("death-marker-opacity", static_cast<int64_t>(m_deathMarkerOpacity));
         redrawDeathMarkers_();
     }
     int getDeathMarkerOpacity() const { return static_cast<int>(m_deathMarkerOpacity); }
@@ -573,23 +572,26 @@ public:
     }
 
     bool getPlaybackLimitVisibleGhostsEnabled() {
-        auto* mod = Mod::get();
-        if (!mod->hasSavedValue("limit-visible-ghosts")) setPlaybackLimitVisibleGhostsEnabled(false);
-        else m_limitVisibleGhosts = mod->getSavedValue<bool>("limit-visible-ghosts");
+        auto* mod = stockAttemptPlaybackMod_();
+        m_limitVisibleGhosts = (mod && mod->hasSavedValue("limit-visible-ghosts"))
+            ? mod->getSavedValue<bool>("limit-visible-ghosts")
+            : false;
         return m_limitVisibleGhosts;
     }
 
     bool getPlaybackOnlyPastPercentEnabled() {
-        auto* mod = Mod::get();
-        if (!mod->hasSavedValue("only-show-ghosts-that-passed-percent")) setPlaybackOnlyPastPercentEnabled(false);
-        else m_onlyShowGhostsThatPassedPercent = mod->getSavedValue<bool>("only-show-ghosts-that-passed-percent");
+        auto* mod = stockAttemptPlaybackMod_();
+        m_onlyShowGhostsThatPassedPercent = (mod && mod->hasSavedValue("only-show-ghosts-that-passed-percent"))
+            ? mod->getSavedValue<bool>("only-show-ghosts-that-passed-percent")
+            : false;
         return m_onlyShowGhostsThatPassedPercent;
     }
 
     int getPlaybackMaxVisibleGhosts() {
-        auto* mod = Mod::get();
-        if (!mod->hasSavedValue("max-visible-ghosts")) setPlaybackMaxVisibleGhosts(100);
-        else m_maxVisibleGhosts = mod->getSavedValue<int>("max-visible-ghosts");
+        auto* mod = stockAttemptPlaybackMod_();
+        m_maxVisibleGhosts = (mod && mod->hasSavedValue("max-visible-ghosts"))
+            ? mod->getSavedValue<int>("max-visible-ghosts")
+            : 100;
         return m_maxVisibleGhosts;
     }
 
@@ -597,14 +599,12 @@ public:
 
     void setPlaybackLimitVisibleGhostsEnabled(bool on) {
         m_limitVisibleGhosts = on;
-        Mod::get()->setSavedValue("limit-visible-ghosts", on);
     }
 
     void setPlaybackOnlyPastPercentEnabled(bool on);
 
     void setPlaybackMaxVisibleGhosts(int maxVisible) {
         m_maxVisibleGhosts = maxVisible;
-        Mod::get()->setSavedValue("max-visible-ghosts", maxVisible);
     }
 
     void setPlaybackOnlyPastPercentThreshold(float percent);
@@ -848,10 +848,11 @@ public:
     bool isUpdateAttemptCountBlocked() const { return m_blockAttemptCount; }
 
     void updateModEnabled() {
-        auto* mod = Mod::get();
-        bool temp_modEnabled = getSettingBoolOrDefault_(mod, "mod-enabled", true);
+        // [INCLUSE] Always keep Incluse's playback engine available (SafeModeGuard temporarily disables stock AP's
+        // "mod-enabled" during Incluse playback, so never read "mod-enabled" here), while syncing platformer support from stock AP.
+        auto* mod = stockAttemptPlaybackMod_();
         m_allow_platformer = getSettingBoolOrDefault_(mod, "allow-platformer", false);
-        if (temp_modEnabled != modEnabled) setModEnabled(temp_modEnabled);
+        if (!modEnabled) setModEnabled(true);
     }
 
     void setPerfBudgetFromUI(int v);
@@ -964,7 +965,6 @@ public:
     void setGhostsExplodeSFXEnabled(bool on) { m_ghostsExplodeSFX = on; }
     bool getPlaybackCustomDeathSoundEnabled() const { return m_useCustomExplodeSounds; }
     void setPlaybackCustomDeathSoundEnabled(bool on) {
-        Mod::get()->setSavedValue("custom-ghosts-explode-sfx", on);
         m_useCustomExplodeSounds = on;
         if (on) refreshAndPreloadCustomExplodeSfx_(true);
     }

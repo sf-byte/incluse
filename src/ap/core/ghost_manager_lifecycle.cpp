@@ -15,7 +15,6 @@ bool Ghosts::flushPendingSaves_() {
 void Ghosts::setModEnabled(bool on) {
     if (!on && modEnabled && getPlayLayer()) finalizeCurrentAttempt_(false, false);
     modEnabled = on;
-    Mod::get()->setSavedValue("mod-enabled", on);
         if (!modEnabled) {
             flushPendingSaves_();
             stopReplay();
@@ -61,6 +60,62 @@ void Ghosts::abandonStoredPlayLayerAttachment() {
 
         m_ghostRoot = nullptr;
         m_deathMarkerDrawNode = nullptr;
+    }
+
+void Ghosts::syncSettingsFromStockAttemptPlayback_() {
+        auto* mod = stockAttemptPlaybackMod_();
+        syncGhostUiSettingsFromSaved_();
+
+        recordInPractice = getSettingBoolOrDefault_(mod, "record-in-practice", true);
+        m_accurateHighTPSReplay = getSettingBoolOrDefault_(mod, "accurate-high-tps-replay", false);
+        m_allow_platformer = getSettingBoolOrDefault_(mod, "allow-platformer", false);
+        waveTrailGhost = getSettingBoolOrDefault_(mod, "wave-trail-ghost", true);
+
+        m_ghostsExplode = (mod && mod->hasSavedValue("ghosts-explode"))
+            ? mod->getSavedValue<bool>("ghosts-explode") : false;
+        m_ghostsExplodeSFX = (mod && mod->hasSavedValue("ghosts-explode-sfx"))
+            ? mod->getSavedValue<bool>("ghosts-explode-sfx") : true;
+        m_useCustomExplodeSounds = (mod && mod->hasSavedValue("custom-ghosts-explode-sfx"))
+            ? mod->getSavedValue<bool>("custom-ghosts-explode-sfx") : false;
+        m_randomIcons = (mod && mod->hasSavedValue("randomIcons-enabled"))
+            ? mod->getSavedValue<bool>("randomIcons-enabled") : false;
+        m_includeNoclip = (!mod || !mod->hasSavedValue("include-noclip")) || mod->getSavedValue<bool>("include-noclip");
+
+        if (mod && mod->hasSavedValue("ghost-distance")) {
+            int const distance = static_cast<int>(mod->getSavedValue<int64_t>("ghost-distance"));
+            m_randomDistPx = static_cast<float>(std::clamp(distance, 0, 400));
+        } else {
+            m_randomDistPx = 45.f;
+        }
+
+        int64_t const op = (mod && mod->hasSavedValue("ghost-opacity"))
+            ? mod->getSavedValue<int64_t>("ghost-opacity") : 255;
+        setOpacityVar(clampU8_(op));
+
+        std::string colorMode = (mod && mod->hasSavedValue("ghost-colors"))
+            ? mod->getSavedValue<std::string>("ghost-colors")
+            : std::string("PlayerColors");
+        std::transform(colorMode.begin(), colorMode.end(), colorMode.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+        if (colorMode == "playercolors") {
+            colors = ColorMode::PlayerColors;
+        } else if (colorMode == "white") {
+            colors = ColorMode::White;
+        } else if (colorMode == "black") {
+            colors = ColorMode::Black;
+        } else {
+            colors = ColorMode::Random;
+        }
+
+        m_randomColorMaskLoaded = false;
+        ensureRandomColorMaskLoaded_();
+
+        if (m_useCustomExplodeSounds) {
+            refreshAndPreloadCustomExplodeSfx_(false);
+        } else {
+            customSfx.clear();
+        }
     }
 
 void Ghosts::setPerfBudgetFromUI(int v) {
@@ -147,7 +202,7 @@ void Ghosts::attach(PlayLayer* pl) {
         forceSetPosP2.x = 0.f;
         forceSetPosP2.y = 105.f;
 
-        auto* mod = Mod::get();
+        auto* mod = stockAttemptPlaybackMod_();
         syncGhostUiSettingsFromSaved_();
 
         int numRealPlayerObjects = getSettingIntOrDefault_(mod, "real-player-objects", 1000);
@@ -178,6 +233,8 @@ void Ghosts::attach(PlayLayer* pl) {
         m_tickId = 0;
         m_lastWorkTickId = 0;
 
+        syncSettingsFromStockAttemptPlayback_();
+
         if (!modEnabled || (m_pl->m_isPlatformer && !m_allow_platformer)) {
             clearAllGhostNodes();
             attempts.clear();
@@ -186,115 +243,21 @@ void Ghosts::attach(PlayLayer* pl) {
             invalidateAttemptPointerCaches_();
             recording = false;
             playback = false;
-            //log::info("[Ghosts] attach() mod not enabled");
             return;
         }
 
-        recordInPractice = getSettingBoolOrDefault_(mod, "record-in-practice", true);
-        m_accurateHighTPSReplay = getSettingBoolOrDefault_(mod, "accurate-high-tps-replay", false);
-        // showWhilePlaying = getSettingBoolOrDefault_(mod, "show-while-playing", false);
         showWhilePlaying = false;
-        // onlyBestGhost = getSettingBoolOrDefault_(mod, "only-best-ghost", false);
         onlyBestGhost = false;
-        // m_ghostsExplode = getSettingBoolOrDefault_(mod, "ghosts-explode", false);
-        // m_ghostsExplode = true;
-        m_ghostsExplode = mod->getSavedValue<bool>("ghosts-explode");
-        m_ghostsExplodeSFX = mod->getSavedValue<bool>("ghosts-explode-sfx");
-        m_useCustomExplodeSounds = mod->getSavedValue<bool>("custom-ghosts-explode-sfx");
-        recordingBlocked = mod->getSavedValue<bool>("recording-blocked");
-        m_recordingBlockedOnNoclip = mod->getSavedValue<bool>("recording-blocked-on-noclip");
-        m_includeNoclip = !mod->hasSavedValue("include-noclip") || mod->getSavedValue<bool>("include-noclip");
-
-        //m_useInterpolation = mod->getSavedValue<bool>("interp-enabled");
         m_useInterpolation = false;
-        Mod::get()->setSavedValue("interp-enabled", false);
-        Mod::get()->setSettingValue("interp-enabled", false);
-        m_randomIcons = mod->getSavedValue<bool>("randomIcons-enabled");
-        m_pauseGameAtTheEndOfReplayBot = mod->getSavedValue<bool>("ReplayPreventCompletion-enabled");
-
-
-        // if (!mod->hasSavedValue("interp-enabled")) m_useInterpolation = true;
-        if (!mod->hasSavedValue("ghosts-explode")) m_ghostsExplode = false;
-        if (!mod->hasSavedValue("ghosts-explode-sfx")) m_ghostsExplodeSFX = true;
-        if (!mod->hasSavedValue("custom-ghosts-explode-sfx")) m_useCustomExplodeSounds = false;
-        if (!mod->hasSavedValue("randomIcons-enabled")) m_randomIcons = false;
-        if (!mod->hasSavedValue("recording-blocked")) recordingBlocked = false;
-        if (!mod->hasSavedValue("recording-blocked-on-noclip")) m_recordingBlockedOnNoclip = false;
-        if (!mod->hasSavedValue("ReplayPreventCompletion-enabled")) m_pauseGameAtTheEndOfReplayBot = false;
         m_pauseGameAtTheEndOfReplayBot = false;
-
-        if (!mod->hasSavedValue("ghost-distance")) mod->setSavedValue("ghost-distance", 45.f);
-
-        if (mod->hasSavedValue("ghost-distance")) {
-            int distance = static_cast<int>(mod->getSavedValue<int64_t>("ghost-distance"));
-            m_randomDistPx = std::clamp(distance, 0, 400);
-        }
-        else m_randomDistPx = 45.f;
-
-
-        int64_t op = mod->hasSavedValue("ghost-opacity");
-        if (!mod->hasSavedValue("ghost-opacity")) op = 255;
-        //setOpacity(clampU8_(op));
-        setOpacityVar(clampU8_(op));
-
-        
-        if (!mod->hasSavedValue("ghost-colors")) mod->setSavedValue("ghost-colors", std::string("PlayerColors"));
-        std::string colorMode = mod->getSavedValue<std::string>("ghost-colors");
-
-        std::string colorModeLower = colorMode;
-        std::transform(colorModeLower.begin(), colorModeLower.end(), colorModeLower.begin(),
-            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-        if (colorModeLower == "playercolors") {
-            colors = ColorMode::PlayerColors;
-            if (colorMode != "PlayerColors") mod->setSavedValue("ghost-colors", std::string("PlayerColors"));
-        } else if (colorModeLower == "white") {
-            colors = ColorMode::White;
-            if (colorMode != "White") mod->setSavedValue("ghost-colors", std::string("White"));
-        } else if (colorModeLower == "black") {
-            colors = ColorMode::Black;
-            if (colorMode != "Black") mod->setSavedValue("ghost-colors", std::string("Black"));
-        } else {
-            colors = ColorMode::Random;
-            if (colorMode != "Random") mod->setSavedValue("ghost-colors", std::string("Random"));
-        }
-
-        m_autosaveEnabled = getSettingBoolOrDefault_(mod, "autosave-enabled", true);
-        m_autosaveMinutes = getSettingIntOrDefault_(mod, "autosave-minutes", 5);
         m_autosaveAccum = 0.f;
-
-        m_allow_platformer = getSettingBoolOrDefault_(mod, "allow-platformer", true);
-
-        //m_CBFwaveFixEnabled = getSettingBoolOrDefault_(mod, "cbf-wave-fix", false);
-
-        
-        // Icon colors:
-        if (!mod->hasSavedValue(kGhostRandomColorsMaskKey)) mod->setSavedValue(kGhostRandomColorsMaskKey, std::string(kDefaultRandomColorMask));
-
-        /*
-        const int kUnlimitedSliderMax = 1000;
-        const int budgetSlider = getSettingIntOrDefault_(mod, "perf-budget-per-frame", 1000);
-        if (budgetSlider >= kUnlimitedSliderMax) {
-            m_perfUnlimited  = true;
-            m_budgetPerFrame = kPerfBudgetInfiniteSentinel;
-        } else {
-            m_perfUnlimited  = false;
-            m_budgetPerFrame = std::max(1, budgetSlider);
-        }*/
         m_perfUnlimited = true;
         m_budgetPerFrame = 999999999;
 
         m_preloadQ.clear();
         m_isPreloaded.clear();
 
-        waveTrailGhost = getSettingBoolOrDefault_(mod, "wave-trail-ghost", true);
-
-        //int fps = std::clamp(getSettingIntOrDefault_(mod, "ghost-update-fps", 480), 1, 480);
-        //setGhostUpdateFPS(fps);
         setGhostUpdateFPS(480);
-
-        //maxGhosts = std::max(1, getSettingIntOrDefault_(mod, "max-ghosts", INT64_MAX));
-        // log::info("[Ghosts] max stored attempts cap = {}", maxGhosts);
         maxGhosts = INT32_MAX;
 
         if (onlyBestGhost) showBestGhostOnly();

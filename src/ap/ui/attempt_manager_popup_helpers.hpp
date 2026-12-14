@@ -7,7 +7,6 @@
 
 #include <UIBuilder.hpp>
 #include "../utils/ui_utils.hpp"
-#include "color_selector_popup.hpp"
 
 #include <algorithm>
 #include <cctype>

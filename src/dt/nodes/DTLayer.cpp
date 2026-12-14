@@ -17,7 +17,6 @@
 #include <nodes/general/FloatingList.hpp>
 #include <nodes/layout/usage/DecimalPopup.hpp>
 #include <ap/ui/attempt_manager_popup.hpp>
-#include <ap/ui/playback_mod_menu_popup.hpp>
 #include <incluse/playback_coordinator.hpp>
 
 float DTLayer::transitionTime = .35f;
@@ -183,7 +182,16 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_bottomRightMenu->setID("bottom-right-menu");
     m_mainLayer->addChild(m_bottomRightMenu);
 
-    // [INCLUSE] Unified read-only bottom-left toolbar: Graphs + Calculator.
+    // [INCLUSE] Bottom-left toolbar: Level Options (redirects to DT UI), Graphs, Calculator.
+    auto levelSpecificOptionsSpr = CCSprite::createWithSpriteFrameName("DTLevelOptionsBtn.png"_spr);
+    auto levelSpecificOptionsBtn = CCMenuItemSpriteExtra::create(
+        levelSpecificOptionsSpr,
+        this,
+        menu_selector(DTLayer::onLSOClicked)
+    );
+    levelSpecificOptionsBtn->setID("incluse-level-options-button"_spr);
+    m_bottomLeftMenu->addChild(levelSpecificOptionsBtn);
+
     auto graphBtnSpr = CCSprite::createWithSpriteFrameName("graph_button.png"_spr);
     auto graphBtn = CCMenuItemSpriteExtra::create(
         graphBtnSpr,
@@ -233,10 +241,7 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_groupsHolder->ignoreAnchorPointForPosition(false);
     m_groupsHolder->addChild(m_groupsBtn);
 
-    // [INCLUSE] Unified bottom-right toolbar: Recordings (with DT stats & Play) + Playback Settings.
-    m_labelsBtnSpr = nullptr;
-    m_editLayoutBtnSpr = nullptr;
-
+    // [INCLUSE] Bottom-right toolbar: Recordings + edit/settings buttons that redirect to Attempt Playback / Death Tracker UIs.
     auto recordingsSpr = ButtonSprite::create("Recordings", "bigFont.fnt", "GJ_button_01.png");
     recordingsSpr->setScale(0.45f);
     auto recordingsBtn = CCMenuItemSpriteExtra::create(
@@ -256,6 +261,42 @@ bool DTLayer::init(GJGameLevel* const& level) {
     );
     playbackSettingsBtn->setID("incluse-playback-settings-button"_spr);
     m_bottomRightMenu->addChild(playbackSettingsBtn);
+
+    auto labelsBtnSprBG = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
+    m_labelsBtnSpr = CCSprite::createWithSpriteFrameName("labelsBtn.png"_spr);
+    m_labelsBtnSpr->setPosition(labelsBtnSprBG->getContentSize() / 2);
+    labelsBtnSprBG->addChild(m_labelsBtnSpr);
+    labelsBtnSprBG->setScale(.75f);
+    auto labelsBtn = CCMenuItemSpriteExtra::create(
+        labelsBtnSprBG,
+        this,
+        menu_selector(DTLayer::onLabels)
+    );
+    labelsBtn->setID("incluse-labels-button"_spr);
+    m_bottomRightMenu->addChild(labelsBtn);
+
+    auto editLayoutBtnSprBG = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
+    m_editLayoutBtnSpr = CCSprite::createWithSpriteFrameName("layout_button.png"_spr);
+    m_editLayoutBtnSpr->setPosition(editLayoutBtnSprBG->getContentSize() / 2);
+    editLayoutBtnSprBG->addChild(m_editLayoutBtnSpr);
+    editLayoutBtnSprBG->setScale(.75f);
+    auto editLayoutBtn = CCMenuItemSpriteExtra::create(
+        editLayoutBtnSprBG,
+        this,
+        menu_selector(DTLayer::onEditLayout)
+    );
+    editLayoutBtn->setID("incluse-edit-layout-button"_spr);
+    m_bottomRightMenu->addChild(editLayoutBtn);
+
+    auto settingsBtnSpr = CCSprite::createWithSpriteFrameName("DTSettingsBtn.png"_spr);
+    settingsBtnSpr->setScale(.75f);
+    auto settingsBtn = CCMenuItemSpriteExtra::create(
+        settingsBtnSpr,
+        this,
+        menu_selector(DTLayer::onSettings)
+    );
+    settingsBtn->setID("incluse-settings-button"_spr);
+    m_bottomRightMenu->addChild(settingsBtn);
 
     m_columnHolder = CCMenu::create();
     m_columnHolder->setAnchorPoint({0, 1});
@@ -365,7 +406,13 @@ bool DTLayer::init(GJGameLevel* const& level) {
 }
 
 void DTLayer::onEditLayout(CCObject*) {
-    // [INCLUSE] Read-only: edit your Death Tracker layout via the official Death Tracker button.
+    // [INCLUSE] Redirect layout editing to Death Tracker's own UI.
+    FLAlertLayer::create(
+        "Set in Death Tracker",
+        "Layout and color customizations are synced directly from <cy>Death Tracker</c>.\n\n"
+        "Please edit your layout in <cy>Death Tracker</c>'s UI.",
+        "OK"
+    )->show();
 }
 
 bool DTLayer::ccTouchBegan(CCTouch *pTouch, CCEvent *pEvent) {
@@ -754,10 +801,24 @@ void DTLayer::UpdateSharedStats() {
 }
 
 void DTLayer::onSettings(CCObject*) {
-    geode::openSettingsPopup(Mod::get());
+    // [INCLUSE] Redirect mod settings to Death Tracker and Attempt Playback.
+    FLAlertLayer::create(
+        "Set in Upstream Mods",
+        "Incluse automatically uses the settings configured in <cy>Death Tracker</c> and <cg>Attempt Playback</c>.\n\n"
+        "Please change your preferences in <cy>Death Tracker</c>'s or <cg>Attempt Playback</c>'s UI.",
+        "OK"
+    )->show();
 }
 
-void DTLayer::onLabels(CCObject*) {}
+void DTLayer::onLabels(CCObject*) {
+    // [INCLUSE] Redirect overlay label editing to Death Tracker's own UI.
+    FLAlertLayer::create(
+        "Set in Death Tracker",
+        "Overlay labels are synced directly from <cy>Death Tracker</c>.\n\n"
+        "Please configure overlay labels in <cy>Death Tracker</c>'s UI.",
+        "OK"
+    )->show();
+}
 
 void DTLayer::keyBackClicked() {
     DTLayer::onClose(nullptr);
@@ -820,7 +881,15 @@ void DTLayer::keyUp(enumKeyCodes key, double d) {
     m_scrollLayer->keyUp(key, d);
 }
 
-void DTLayer::onLSOClicked(CCObject*) {}
+void DTLayer::onLSOClicked(CCObject*) {
+    // [INCLUSE] Redirect level-specific options (linked levels, tracked runs, etc.) to Death Tracker's UI.
+    FLAlertLayer::create(
+        "Set in Death Tracker",
+        "Level options, linked levels, and tracked runs are synced directly from <cy>Death Tracker</c>.\n\n"
+        "Please configure them in <cy>Death Tracker</c>'s UI.",
+        "OK"
+    )->show();
+}
 
 // [INCLUSE] Toolbar callbacks and unified run-to-recording playback bridge.
 void DTLayer::onOpenRecordings(CCObject*) {
@@ -831,10 +900,12 @@ void DTLayer::onOpenRecordings(CCObject*) {
 }
 
 void DTLayer::onOpenPlaybackSettings(CCObject*) {
-    if (auto* popup = PlaybackModMenu::create()) {
-        popup->m_noElasticity = true;
-        popup->show();
-    }
+    FLAlertLayer::create(
+        "Set in Attempt Playback",
+        "Playback and ghost appearance settings are synced directly from <cg>Attempt Playback</c>.\n\n"
+        "Please configure them in <cg>Attempt Playback</c>'s UI.",
+        "OK"
+    )->show();
 }
 
 void DTLayer::refreshApxCatalogs() {

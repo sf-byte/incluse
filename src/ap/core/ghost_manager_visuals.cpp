@@ -105,7 +105,7 @@ void Ghosts::rebuildGhostTextString_() {
     }
 
 void Ghosts::syncGhostUiSettingsFromSaved_() {
-        auto* mod = Mod::get();
+        auto* mod = stockAttemptPlaybackMod_();
         if (!mod) return;
 
         m_showPlayLayerGhostText = mod->hasSavedValue("ghost-text-enabled")
@@ -163,7 +163,6 @@ void Ghosts::syncGhostUiSettingsFromSaved_() {
 void Ghosts::setGhostTextCustomFormat(std::string text) {
         if (text.empty()) text = "{alive}/{total} attempts remain";
         m_ghostTextCustomFormat = std::move(text);
-        Mod::get()->setSavedValue("ghost-text-custom", m_ghostTextCustomFormat);
         rebuildGhostTextString_();
         updatePlayLayerGhostTextLabel_();
      }
@@ -290,10 +289,6 @@ void Ghosts::recordDeathMarker_(Attempt const& a) {
 
 void Ghosts::setDeathMarkerThickness(float thickness) {
         m_deathMarkerThickness = std::clamp(thickness, 1.f, 8.f);
-        Mod::get()->setSavedValue(
-            "death-marker-thickness-tenths",
-            static_cast<int64_t>(std::lround(m_deathMarkerThickness * 10.f))
-        );
         redrawDeathMarkers_();
     }
 
@@ -381,12 +376,12 @@ void Ghosts::ensureRandomColorMaskLoaded_() {
         if (m_randomColorMaskLoaded) return;
         m_randomColorMaskLoaded = true;
 
-        auto* mod = Mod::get();
+        auto* mod = stockAttemptPlaybackMod_();
 
         const std::string fallback = kDefaultRandomColorMask;
 
         auto readValid = [mod](const char* key) -> std::string {
-            if (!mod->hasSavedValue(key)) return {};
+            if (!mod || !mod->hasSavedValue(key)) return {};
             auto value = mod->getSavedValue<std::string>(key);
             return validRandomColorMaskString_(value) ? value : std::string{};
         };
@@ -395,16 +390,12 @@ void Ghosts::ensureRandomColorMaskLoaded_() {
         std::string p1 = readValid(kGhostRandomColorsMaskP1Key);
         std::string p2 = readValid(kGhostRandomColorsMaskP2Key);
 
-        // Tired of the old single color? Now introducing TWO COLORS!
-        // With this revolutionaly new change you can have TWO COLORS at the SAME TIME!
         if (p1.empty()) p1 = !legacy.empty() ? legacy : (!p2.empty() ? p2 : fallback);
         if (p2.empty()) p2 = !legacy.empty() ? legacy : (!p1.empty() ? p1 : fallback);
 
         randomColorArrayFromString_(m_randomColorAllowedP1, p1);
         randomColorArrayFromString_(m_randomColorAllowedP2, p2);
         rebuildRandomColorAllowedLists_();
-
-        saveRandomColorMasks_();
     }
 
 void Ghosts::rebuildRandomColorAllowedLists_() {
@@ -420,19 +411,7 @@ void Ghosts::rebuildRandomColorAllowedLists_() {
     }
 
 void Ghosts::saveRandomColorMasks_() {
-        const std::string p1 = randomColorArrayToString_(m_randomColorAllowedP1);
-        const std::string p2 = randomColorArrayToString_(m_randomColorAllowedP2);
- 
-        std::string legacy(kRandomColorCount, '0');
-
-        for (int slot = 0; slot < kRandomColorCount; ++slot) {
-            legacy[slot] = (m_randomColorAllowedP1[slot] || m_randomColorAllowedP2[slot]) ? '1' : '0';
-        }
-
-        auto* mod = Mod::get();
-        mod->setSavedValue(kGhostRandomColorsMaskP1Key, p1);
-        mod->setSavedValue(kGhostRandomColorsMaskP2Key, p2);
-        mod->setSavedValue(kGhostRandomColorsMaskKey, legacy);
+        // [INCLUSE] Read-only: color masks are configured in Attempt Playback's UI.
     }
 
 void Ghosts::setRandomGhostColorAllowed(int slot, bool allowed, bool player1) {

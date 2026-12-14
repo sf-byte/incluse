@@ -243,7 +243,11 @@ enum class GhostTextPreset : uint8_t {
 constexpr char const* kPreloadSortModeKey = "preload-sort-mode";
 
 static PreloadSortMode preloadSortModeFromSaved() {
-    auto const s = Mod::get()->getSavedValue<std::string>(kPreloadSortModeKey);
+    auto* apMod = geode::Loader::get()->getLoadedMod("manshoety.attemptplayback");
+    if (!apMod || !apMod->hasSavedValue(kPreloadSortModeKey)) {
+        return PreloadSortMode::Spread;
+    }
+    auto const s = apMod->getSavedValue<std::string>(kPreloadSortModeKey);
     if (s == "recent") return PreloadSortMode::Recent;
     if (s == "best") return PreloadSortMode::Best;
     return PreloadSortMode::Spread;
@@ -258,11 +262,8 @@ static char const* preloadSortModeToSavedString(PreloadSortMode mode) {
     return "best";
 }
 
-static void savePreloadSortMode(PreloadSortMode mode) {
-    Mod::get()->setSavedValue<std::string>(
-        kPreloadSortModeKey,
-        preloadSortModeToSavedString(mode)
-    );
+static void savePreloadSortMode(PreloadSortMode) {
+    // [INCLUSE] Read-only: configured in Attempt Playback's UI.
 }
 
 static size_t preloadSortModeToIndex(PreloadSortMode mode) {

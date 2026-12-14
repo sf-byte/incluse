@@ -622,7 +622,8 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
             return false;
         }
 
-        // Always enforce Safe Mode during Incluse playback.
+        // Always enforce Safe Mode during Incluse playback and sync latest Attempt Playback UI settings.
+        syncSettingsFromStockAttemptPlayback_();
         incluse::SafeModeGuard::get().engage();
         safeMode_enabled = true;
         m_pauseGameAtTheEndOfReplayBot = true;
@@ -771,6 +772,7 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
 
 bool Ghosts::startReplayPracticeSession(int sessionId, std::filesystem::path const& overrideApxPath) {
         if (sessionId <= 0 || !m_pl) return false;
+        syncSettingsFromStockAttemptPlayback_();
         incluse::SafeModeGuard::get().engage();
         safeMode_enabled = true;
         m_pauseGameAtTheEndOfReplayBot = true;

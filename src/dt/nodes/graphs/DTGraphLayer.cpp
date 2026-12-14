@@ -508,7 +508,13 @@ void DTGraphLayer::update(float dt) {
 }
 
 void DTGraphLayer::onAddGraph(CCObject*) {
-    addGraph();
+    // [INCLUSE] Redirect graph creation/editing to Death Tracker's UI.
+    FLAlertLayer::create(
+        "Set in Death Tracker",
+        "Graphs are synced directly from <cy>Death Tracker</c>.\n\n"
+        "Please add or edit graphs in <cy>Death Tracker</c>'s UI.",
+        "OK"
+    )->show();
 }
 
 void DTGraphLayer::addGraph() {
@@ -554,45 +560,22 @@ void DTGraphLayer::addGraph() {
 void DTGraphLayer::addGraph(const DTGraphInfo& info) {
     auto graphCell = GraphCell::create(m_graphsScroll->getContentWidth(), info);
 
-    graphCell->setOnArrowCallback([&](GraphCell* cell, bool isUp) {
-        if (!isUp) {
-            int highestZ = 0;
-            GraphCell* existingCellWithZ = nullptr;
-
-            for (const auto& otherCell : getGraphCells(m_graphsScroll->m_contentLayer))
-            {
-                if (!otherCell) continue;
-                if (highestZ < otherCell->getZOrder()) highestZ = otherCell->getZOrder();
-
-                if (otherCell->getZOrder() == cell->getZOrder() + 1) existingCellWithZ = otherCell;
-            }
-
-            if (cell->getZOrder() == highestZ) return;
-
-            cell->setOrderPos(cell->getZOrder() + 1);
-            if (existingCellWithZ != nullptr) existingCellWithZ->setOrderPos(existingCellWithZ->getZOrder() - 1);
-        }
-        else {
-            if (cell->getZOrder() == 0) return;
-
-            GraphCell* existingCellWithZ = nullptr;
-
-            for (const auto& otherCell : getGraphCells(m_graphsScroll->m_contentLayer))
-            {
-                if (!otherCell) continue;
-                if (otherCell->getZOrder() == cell->getZOrder() - 1) existingCellWithZ = otherCell;
-            }
-
-            cell->setOrderPos(cell->getZOrder() - 1);
-            if (existingCellWithZ != nullptr) existingCellWithZ->setOrderPos(existingCellWithZ->getZOrder() + 1);
-        }
-
-        updateGRapgCellLayout();
-
-        saveAllGraphs();
+    // [INCLUSE] Redirect graph reordering and editing to Death Tracker's UI.
+    graphCell->setOnArrowCallback([](GraphCell*, bool) {
+        FLAlertLayer::create(
+            "Set in Death Tracker",
+            "Graphs are synced directly from <cy>Death Tracker</c>.\n\n"
+            "Please reorder or edit graphs in <cy>Death Tracker</c>'s UI.",
+            "OK"
+        )->show();
     });
-    graphCell->setOnOptionsCallback([&](GraphCell* cell) {
-        openOptionsFor(cell);
+    graphCell->setOnOptionsCallback([](GraphCell*) {
+        FLAlertLayer::create(
+            "Set in Death Tracker",
+            "Graphs are synced directly from <cy>Death Tracker</c>.\n\n"
+            "Please edit graph options in <cy>Death Tracker</c>'s UI.",
+            "OK"
+        )->show();
     });
     graphCell->setOnEnabledChanged([&](GraphCell* cell) {
         m_graph->getGraphNode(cell->getinfo().m_name)->setInfo(cell->getinfo());
