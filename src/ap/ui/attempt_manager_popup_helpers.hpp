@@ -28,6 +28,7 @@ namespace {
 
     constexpr float kPopupW = attemptplayback::ui::popup_layout::Wide.width;
     constexpr float kPopupH = attemptplayback::ui::popup_layout::Wide.height;
+    constexpr float kPopupButtonSizeMult = 1.15f;
 
     constexpr int kRowsPerPage = 20;
 

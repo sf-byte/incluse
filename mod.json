@@ -8,7 +8,7 @@
   },
   "id": "incluse.incluse",
   "name": "Incluse",
-  "version": "v1.0.0",
+  "version": "v1.0.1",
   "developer": "incluse",
   "description": "Unifies Death Tracker and Attempt Playback into one read-only dashboard with click-to-play for specific runs.",
   "links": {
