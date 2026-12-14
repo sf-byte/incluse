@@ -3,6 +3,8 @@
 #include <array>
 #include <cstring>
 #include <algorithm>
+#include <deque>
+#include <mutex>
 #include <system_error>
 
 namespace {
@@ -11,6 +13,20 @@ namespace {
     constexpr size_t kSampleBytes = 4096;
     constexpr uint64_t kHashOffset = 14695981039346656037ull;
     constexpr uint64_t kHashPrime = 1099511628211ull;
+    constexpr size_t kMaxMemoryCacheEntries = 12;
+
+    struct MemoryCacheEntry {
+        std::string normalizedPath;
+        APXCatalogFileIdentity identity{};
+        std::vector<uint8_t> payload;
+    };
+
+    std::mutex g_memoryCacheMutex;
+    std::deque<MemoryCacheEntry> g_memoryCache;
+
+    std::string normalizeCacheKey_(std::filesystem::path const& apxPath) {
+        return apxPath.lexically_normal().string();
+    }
 
     #pragma pack(push, 1)
     struct CacheHeader {
@@ -95,6 +111,21 @@ bool loadAPXCatalogCache(std::filesystem::path const& apxPath, std::vector<uint8
     FileIdentity identity{};
     if (!getFileIdentity_(apxPath, identity)) return false;
 
+    // [INCLUSE] Check in-memory catalog cache first (0 disk writes, <0.1ms lookup).
+    {
+        auto const key = normalizeCacheKey_(apxPath);
+        std::lock_guard<std::mutex> lock(g_memoryCacheMutex);
+        for (auto const& entry : g_memoryCache) {
+            if (entry.normalizedPath == key &&
+                entry.identity.size == identity.size &&
+                entry.identity.writeTime == identity.writeTime &&
+                entry.identity.sampledHash == identity.sampledHash) {
+                payload = entry.payload;
+                return true;
+            }
+        }
+    }
+
     auto path = cachePath_(apxPath);
     apxio::Reader in(path, apxio::Mode::ReadAtEnd);
     if (!in) return false;
@@ -118,6 +149,21 @@ bool loadAPXCatalogCache(std::filesystem::path const& apxPath, std::vector<uint8
     }
     if (payloadHash_(readPayload) != hdr.payloadHash) return false;
 
+    // Also warm the in-memory cache so subsequent opens in DTLayer / PlayLayer don't even hit disk.
+    {
+        auto const key = normalizeCacheKey_(apxPath);
+        std::lock_guard<std::mutex> lock(g_memoryCacheMutex);
+        g_memoryCache.erase(
+            std::remove_if(g_memoryCache.begin(), g_memoryCache.end(),
+                [&](MemoryCacheEntry const& e) { return e.normalizedPath == key; }),
+            g_memoryCache.end()
+        );
+        if (g_memoryCache.size() >= kMaxMemoryCacheEntries) {
+            g_memoryCache.pop_front();
+        }
+        g_memoryCache.push_back(MemoryCacheEntry{ key, identity, readPayload });
+    }
+
     payload = std::move(readPayload);
     return true;
 }
@@ -127,9 +173,20 @@ bool saveAPXCatalogCache(
     std::vector<uint8_t> const& payload,
     APXCatalogFileIdentity const& expectedIdentity
 ) {
-    // [INCLUSE] Strictly read-only: never write .idx/.tmp files into Attempt Playback's save directory.
-    (void)apxPath;
-    (void)payload;
-    (void)expectedIdentity;
+    // [INCLUSE] Strictly read-only on disk: never write .idx/.tmp files into Attempt Playback's save directory,
+    // but cache the parsed catalog index in RAM so opening DTLayer / Recordings / PlayLayer never re-scans the .apx!
+    if (apxPath.empty() || payload.size() > kMaxPayload) return true;
+
+    auto const key = normalizeCacheKey_(apxPath);
+    std::lock_guard<std::mutex> lock(g_memoryCacheMutex);
+    g_memoryCache.erase(
+        std::remove_if(g_memoryCache.begin(), g_memoryCache.end(),
+            [&](MemoryCacheEntry const& e) { return e.normalizedPath == key; }),
+        g_memoryCache.end()
+    );
+    if (g_memoryCache.size() >= kMaxMemoryCacheEntries) {
+        g_memoryCache.pop_front();
+    }
+    g_memoryCache.push_back(MemoryCacheEntry{ key, expectedIdentity, payload });
     return true;
 }

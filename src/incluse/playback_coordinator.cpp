@@ -10,6 +10,30 @@ using namespace geode::prelude;
 
 namespace incluse {
 
+namespace {
+
+void ensureDesktopCursorVisible() {
+#if defined(GEODE_IS_WINDOWS)
+    if (auto* glView = CCEGLView::sharedOpenGLView()) {
+        glView->showCursor(true);
+        glView->toggleLockCursor(false);
+    }
+#endif
+}
+
+PauseLayer* findScenePauseLayer() {
+    auto* scene = CCDirector::sharedDirector()->getRunningScene();
+    if (!scene) return nullptr;
+    for (auto* child : CCArrayExt<CCNode*>(scene->getChildren())) {
+        if (auto* pauseLayer = typeinfo_cast<PauseLayer*>(child)) {
+            return pauseLayer;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
 PlaybackCoordinator& PlaybackCoordinator::get() {
     static PlaybackCoordinator inst;
     return inst;
@@ -98,7 +122,7 @@ bool PlaybackCoordinator::launchPracticeSession(
 bool PlaybackCoordinator::dispatchRequest_(ReplayRequest req) {
     auto* pl = PlayLayer::get();
     bool const inMatchingPlayLayer = pl && pl->m_level && isSameLevel_(pl->m_level, req.targetLevel);
-    req.launchedFromOutsidePlayLayer = !inMatchingPlayLayer;
+    req.launchedFromOutsidePlayLayer = (pl == nullptr) || m_pushedReplayScene;
 
     // Always engage SafeModeGuard BEFORE touching PlayLayer so stock mods
     // immediately respect Safe Mode and don't log/record anything.
@@ -137,6 +161,7 @@ bool PlaybackCoordinator::dispatchRequest_(ReplayRequest req) {
         // Switching from another PlayLayer (e.g. main level -> linked startpos copy)
         CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(0.35f, playScene));
     } else {
+        m_pushedReplayScene = true;
         CCDirector::sharedDirector()->pushScene(CCTransitionFade::create(0.35f, playScene));
     }
     return true;
@@ -161,6 +186,7 @@ void PlaybackCoordinator::closeOpenOverlaysAndResumePlayLayer_(PlayLayer* pl) {
         // Resume from PauseLayer cleanly if paused
         for (auto* child : CCArrayExt<CCNode*>(scene->getChildren())) {
             if (auto* pauseLayer = typeinfo_cast<PauseLayer*>(child)) {
+                pauseLayer->setVisible(true);
                 pauseLayer->onResume(nullptr);
                 break;
             }
@@ -220,6 +246,19 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
             return;
         }
 
+        // Restore normal time scale and pause PlayLayer natively so Geometry Dash
+        // unlocks and displays the mouse cursor on Windows & macOS while keeping
+        // the end-of-run frame frozen behind ReplayEndPopup.
+        pl->applyTimeWarp(1.0f);
+        pl->updateTimeWarp(1.0f);
+        if (!pl->m_isPaused) {
+            pl->pauseGame(false);
+        }
+        if (auto* pauseLayer = findScenePauseLayer()) {
+            pauseLayer->setVisible(false);
+        }
+        ensureDesktopCursorVisible();
+
         auto onReplayAgain = [this, req]() {
             auto* curPl = PlayLayer::get();
             if (!curPl) {
@@ -231,6 +270,7 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
             SafeModeGuard::get().engage();
             curPl->applyTimeWarp(1.0f);
             curPl->updateTimeWarp(1.0f);
+            closeOpenOverlaysAndResumePlayLayer_(curPl);
             if (!startOnActivePlayLayer_(curPl, req)) {
                 stopActiveReplay();
                 Notification::create("Could not restart replay.", NotificationIcon::Error)->show();
@@ -247,6 +287,9 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
                 curPl->applyTimeWarp(1.0f);
                 curPl->updateTimeWarp(1.0f);
             }
+            if (auto* pauseLayer = findScenePauseLayer()) {
+                pauseLayer->setVisible(true);
+            }
 
             if (fromOutside && curPl) {
                 m_reopenUiOnSceneReturn = true;
@@ -256,6 +299,7 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
                 if (curPl && !curPl->m_isPaused) {
                     curPl->pauseGame(false);
                 }
+                ensureDesktopCursorVisible();
                 if (sourceLvl) {
                     if (auto* dt = DTLayer::create(sourceLvl)) {
                         dt->show();
@@ -269,6 +313,10 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
             bool const fromOutside = req.launchedFromOutsidePlayLayer;
             stopActiveReplay();
 
+            if (auto* pauseLayer = findScenePauseLayer()) {
+                pauseLayer->setVisible(true);
+            }
+
             if (curPl) {
                 curPl->applyTimeWarp(1.0f);
                 curPl->updateTimeWarp(1.0f);
@@ -276,6 +324,7 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
                     curPl->onQuit();
                 } else if (!curPl->m_isPaused) {
                     curPl->pauseGame(false);
+                    ensureDesktopCursorVisible();
                 }
             }
         };
@@ -283,6 +332,7 @@ void PlaybackCoordinator::onReplayFinished(ReplaySummary const& summary) {
         if (auto* popup = ReplayEndPopup::create(summary, onReplayAgain, onBackToIncluse, onExit)) {
             popup->m_noElasticity = true;
             popup->show();
+            ensureDesktopCursorVisible();
         }
     });
 }
@@ -306,6 +356,12 @@ void PlaybackCoordinator::reopenUnifiedUIIfQueued() {
             dt->show();
         }
     });
+}
+
+bool PlaybackCoordinator::consumePushedReplayScene() {
+    if (!m_pushedReplayScene) return false;
+    m_pushedReplayScene = false;
+    return true;
 }
 
 void PlaybackCoordinator::stopActiveReplay() {

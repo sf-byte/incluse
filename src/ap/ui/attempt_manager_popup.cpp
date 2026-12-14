@@ -144,7 +144,7 @@ void AttemptManagerPopup::loadAttemptsFromRuntime_() {
     APXCatalogScanResult scan{};
     std::error_code ec;
     if (!m_loadedApxPath.empty() && std::filesystem::exists(m_loadedApxPath, ec) && !ec) {
-        if (scanAPXFileCatalog(m_loadedApxPath, scan, false)) {
+        if (scanAPXFileCatalog(m_loadedApxPath, scan, true)) {
             m_loadedPracticePath = std::move(scan.practicePath);
             m_totalCatalogCount = static_cast<int>(scan.attempts.size());
             for (auto const& a : scan.attempts) {

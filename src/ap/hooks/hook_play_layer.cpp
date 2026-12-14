@@ -1,5 +1,7 @@
 #include <Geode/DefaultInclude.hpp>
+#include <Geode/modify/GameManager.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/binding/GameManager.hpp>
 #include <Geode/binding/PlayLayer.hpp>
 #include "../core/ghost_manager.hpp"
 #include "../core/globals.hpp"
@@ -73,6 +75,7 @@ class $modify(IncluseAPPlayLayer, PlayLayer) {
         }
         incluse::PlaybackCoordinator::get().onPlayLayerQuit(this);
         PlayLayer::onQuit();
+        incluse::PlaybackCoordinator::get().clearPushedReplayScene();
     }
 
     static void onModify(auto& self) {
@@ -159,5 +162,20 @@ class $modify(IncluseAPPlayLayer, PlayLayer) {
         if (active) G.onPracticeToggle(on);
         PlayLayer::togglePracticeMode(on);
         if (active) G.afterPracticeToggle();
+    }
+};
+
+// [INCLUSE] When a replay was launched from a menu scene (LevelInfoLayer, EditLevelLayer,
+// LevelSelectLayer) via pushScene, pop directly back to that exact scene on level exit
+// instead of letting GameManager::returnToLastScene default to MenuLayer (GD home screen).
+class $modify(IncluseGameManager, GameManager) {
+    void returnToLastScene(GJGameLevel* level) {
+        if (incluse::PlaybackCoordinator::get().consumePushedReplayScene()) {
+            this->fadeInMenuMusic();
+            if (CCDirector::sharedDirector()->popSceneWithTransition(0.35f, PopTransition::kPopTransitionFade)) {
+                return;
+            }
+        }
+        GameManager::returnToLastScene(level);
     }
 };

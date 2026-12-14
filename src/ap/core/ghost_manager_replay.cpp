@@ -627,6 +627,12 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
         safeMode_enabled = true;
         m_pauseGameAtTheEndOfReplayBot = true;
 
+        // Keep botActive = false while preparing and running PlayLayer::resetLevel()
+        // so GD's loadStartPosObject() fast-forwards natively without triggering replay hooks.
+        botActive = false;
+        playback = false;
+        m_playbackArmed = false;
+
         clearDeathMarkers_();
         clearReplayStartPosOverride_();
         clearPracticeReplaySessionSelection();
@@ -639,13 +645,17 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
         m_freezePlayerYP2 = 0.f;
         m_hasWavePointData = false;
         m_notifiedReplayFinished = false;
+        m_pendingPracticeStartPosInit = false;
+        m_pendingPracticeStartPosFrames = 0;
 
         if (isPracticeMode()) togglePracticeMode(false);
 
         m_current = Attempt{};
         m_currentDidNoclip = false;
-        m_overrideApxPath = overrideApxPath;
-        clearAttemptCatalog_();
+        if (m_overrideApxPath != overrideApxPath) {
+            m_overrideApxPath = overrideApxPath;
+            clearAttemptCatalog_();
+        }
 
         if (!scanAttemptCatalogForLevel_(m_levelIDOnAttach)) {
             log::warn("[Incluse] startReplayAttempt: failed to scan APX catalog");
@@ -694,6 +704,14 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
             return false;
         }
 
+        // Reset PlayLayer BEFORE arming botActive so StartPos simulation runs cleanly at native GD speed.
+        restartLevel();
+        if (m_replayStartPosObject && m_pl) {
+            m_pl->startMusic();
+        }
+
+        chosen = &attempts[idx];
+
         m_replayKind = ReplayKind::BestSingle;
         m_soloSpecificReplay = true;
         m_soloReplayIsPractice = isPractice;
@@ -709,6 +727,11 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
         botPrevHoldL1 = botPrevHoldL2 = false;
         botPrevHoldR1 = botPrevHoldR2 = false;
 
+        m_replayOwnerSerial = serial;
+        m_replayOwnerIndex = static_cast<int>(idx);
+        m_currentOwner = chosen;
+        buildCompositeFromAttempt(idx);
+
         playback = true;
         m_playbackArmed = true;
         botActive = true;
@@ -717,35 +740,32 @@ bool Ghosts::startReplayAttempt(int serial, bool isPractice, std::filesystem::pa
         recordingBlocked = true;
         applyBotSafety_(true);
         safeMode_enabled = true;
+        tagCompositeOwnersHidden_(true);
 
-        m_didInitialWarp = false;
         m_replayIdx1 = m_replayIdx2 = 0;
-        m_prevBotPx = static_cast<float>(chosen->p1.front().x);
         m_lastEmitIdx1 = m_lastEmitIdx2 = kNoEmitIdx;
         m_lastPoseIdx1 = m_lastPoseIdx2 = kNoEmitIdx;
 
-        m_replayOwnerSerial = serial;
-        m_replayOwnerIndex = static_cast<int>(idx);
-        m_currentOwner = chosen;
-        buildCompositeFromAttempt(idx);
-
+        Frame const& f1 = chosen->p1.front();
         m_currentReplayStartPos = cocos2d::CCPoint{
-            static_cast<float>(chosen->p1.front().x),
-            static_cast<float>(chosen->p1.front().y)
+            static_cast<float>(f1.x),
+            static_cast<float>(f1.y)
         };
+        m_prevBotPx = static_cast<float>(f1.x);
 
-        m_baseTime = static_cast<double>(chosen->p1.front().t);
+        m_baseTime = static_cast<double>(f1.t);
         m_currentSessionTime = m_baseTime;
         m_prevSessionTime = m_baseTime;
 
+        applyPoseHard(m_pl->m_player1, f1, m_pl);
+        if (m_pl->m_player2 && chosen->hadDual && !chosen->p2.empty() && chosen->p2.front().t.q <= f1.t.q) {
+            applyPoseHard(m_pl->m_player2, chosen->p2.front(), m_pl);
+        }
+
         forcePlayersVisible_();
         updateGhostVisibility();
+        m_didInitialWarp = true;
         m_justStartedBot = true;
-
-        restartLevel();
-        if (m_replayStartPosObject && m_pl) {
-            m_pl->startMusic();
-        }
         return true;
     }
 

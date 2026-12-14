@@ -666,7 +666,7 @@ const Attempt* Ghosts::getReplayOwner_(double sessionTime) {
         if (m_replayKind == ReplayKind::BestSingle) {
             if (m_replayOwnerSerial > 0) {
                 m_currentOwner = ensureAttemptLoadedBySerialAndPractice_(m_replayOwnerSerial, m_soloReplayIsPractice, false);
-                if (m_currentOwner && !allowsNoclipStatus(m_currentOwner->noclipStatus)) m_currentOwner = nullptr;
+                if (m_currentOwner && !m_soloSpecificReplay && !allowsNoclipStatus(m_currentOwner->noclipStatus)) m_currentOwner = nullptr;
                 return m_currentOwner;
             }
 

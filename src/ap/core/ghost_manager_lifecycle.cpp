@@ -405,6 +405,10 @@ void Ghosts::initBotAfterReset_(bool naturalPracticeStart) {
                 m_replayOwnerSerial = owner->serial;
             }
 
+            if (m_soloSpecificReplay && owner && !owner->p1.empty()) {
+                m_baseTime = static_cast<double>(owner->p1.front().t);
+            }
+
             m_replayAttempt = nullptr;
         } else {
             int serial = m_checkpointMgr.findOwnerSerialForTime(m_baseTime);

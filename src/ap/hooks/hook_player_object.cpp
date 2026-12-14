@@ -19,6 +19,7 @@ class $modify(MyPlayerObject, PlayerObject) {
 
     PlayLayer* attachedPlayLayerForThis_() {
         auto& G = Ghosts::I();
+        if (!G.isIncluseReplayOrPreloadActive()) return nullptr;
 
         auto* pl = G.getPlayLayer();
         if (!pl || !G.isModEnabledForPlayLayer(pl)) return nullptr;
@@ -132,6 +133,10 @@ class $modify(MyPlayerObject, PlayerObject) {
 
     void update(float p0) { //  is p0 the frac of real GJ update?
         auto& G = Ghosts::I();
+        if (G.isResetting()) {
+            PlayerObject::update(p0);
+            return;
+        }
         if (auto* pl = attachedPlayLayerForThis_()) {
             // log::info("p1: {}, p2: {}", this == pl->m_player1, this == pl->m_player2);
             if (this == pl->m_player1) {

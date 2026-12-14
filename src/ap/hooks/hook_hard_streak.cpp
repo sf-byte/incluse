@@ -15,6 +15,10 @@ class $modify(HardStreakHook, HardStreak) {
 
     void addPoint(cocos2d::CCPoint point) {
         auto& G = Ghosts::I();
+        if (!G.isIncluseReplayOrPreloadActive() || G.isResetting()) {
+            HardStreak::addPoint(point);
+            return;
+        }
 
         if (G.shouldOwnWaveTrailDuringPlayback() && !G.isAllowingWavePointAdding()) {
             if (auto* pl = G.getPlayLayer(); pl && G.isModEnabledForPlayLayer(pl)) {
@@ -31,7 +35,7 @@ class $modify(HardStreakHook, HardStreak) {
             auto* arr = this->m_pointArray;
             
             // Already has that wave point
-            if (arr->count() > 0) {
+            if (arr && arr->count() > 0) {
                 auto* lastNode = static_cast<PointNode*>(
                     arr->lastObject()
                 );

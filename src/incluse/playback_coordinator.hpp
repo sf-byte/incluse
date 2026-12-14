@@ -70,6 +70,11 @@ public:
     // Stops any active Incluse replay and releases SafeModeGuard.
     void stopActiveReplay();
 
+    // Consumes whether the current PlayLayer was pushed over an existing menu scene
+    // so GameManager::returnToLastScene pops back to that exact scene instead of MenuLayer.
+    bool consumePushedReplayScene();
+    void clearPushedReplayScene() { m_pushedReplayScene = false; }
+
     bool hasPendingRequest() const { return m_pendingRequest.has_value(); }
     bool isIncluseReplayActive() const { return m_activeRequest.has_value(); }
 
@@ -84,6 +89,7 @@ private:
     std::optional<ReplayRequest> m_pendingRequest;
     std::optional<ReplayRequest> m_activeRequest;
     bool m_endPopupShown = false;
+    bool m_pushedReplayScene = false;
     bool m_reopenUiOnSceneReturn = false;
     geode::Ref<GJGameLevel> m_reopenUiLevel = nullptr;
 };

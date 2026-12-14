@@ -64,8 +64,8 @@ std::vector<LevelCatalogBundle> RunMatcher::loadCatalogsForLevelAndLinks(
         if (!seenPaths.insert(keyPath).second) return;
 
         APXCatalogScanResult scan{};
-        // Strictly read-only: useCache = false so no sidecar cache file is written.
-        if (!scanAPXFileCatalog(apxPath, scan, false)) return;
+        // Strictly read-only on disk: reads stock Attempt Playback's .apx.idx cache (or Incluse's RAM cache) without writing any files.
+        if (!scanAPXFileCatalog(apxPath, scan, true)) return;
 
         LevelCatalogBundle bundle;
         bundle.dtLevelKey = dtKey;
@@ -107,6 +107,7 @@ std::vector<MatchedAttempt> RunMatcher::findMatchesForRun(
     std::vector<ScoredMatch> scored;
 
     for (auto const& bundle : catalogs) {
+        bool const bundleHasLevel = (paths::findLevelByDeathTrackerKey(bundle.dtLevelKey) != nullptr);
         for (auto const& a : bundle.attempts) {
             if (a.p1Count == 0 && a.p2Count == 0) continue;
             if (a.practiceAttempt && !includePractice) continue;
@@ -156,7 +157,7 @@ std::vector<MatchedAttempt> RunMatcher::findMatchesForRun(
             m.apxPath = bundle.apxPath;
             m.attempt = a;
             m.isLinkedLevel = bundle.isLinkedLevel;
-            m.hasLevelObject = (paths::findLevelByDeathTrackerKey(bundle.dtLevelKey) != nullptr);
+            m.hasLevelObject = bundleHasLevel;
             scored.push_back({ std::move(m), score });
         }
     }

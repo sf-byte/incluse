@@ -654,10 +654,6 @@ int Ghosts::loadFromDisk_(int levelID, LoadFilter const& flt) {
             if (!loadAPXAttemptByCatalogEntry(in, entry, a)) {
                 m_persistenceReadFailed = true;
                 m_storageErrorShown = false;
-                auto index = fileForLevel_(levelID);
-                index += ".idx";
-                std::error_code ec;
-                std::filesystem::remove(index, ec);
                 reportStorageError_("APX-LOAD", fmt::format("Could not read attempt {}. Reopen the level to retry automatic repair.", entry.serial));
                 break;
             }
@@ -930,8 +926,8 @@ bool Ghosts::scanAttemptCatalogForLevel_(int levelID) {
     }
 
     APXCatalogScanResult scan{};
-    // [INCLUSE] Strictly read-only scan: never repair, rewrite, or write cache files.
-    if (!scanAPXFileCatalog(path, scan, false)) {
+    // [INCLUSE] Read stock Attempt Playback's .apx.idx cache / in-memory cache (saveAPXCatalogCache never writes to disk).
+    if (!scanAPXFileCatalog(path, scan, true)) {
         log::warn("[Incluse APX] Failed to scan catalog for {}", attemptplayback::pathcompat::toUtf8(path));
         return false;
     }
@@ -1096,10 +1092,6 @@ Attempt* Ghosts::ensureAttemptLoadedBySerialFiltered_(int serial, std::optional<
             ++m_lazyLoadFailures;
             m_persistenceReadFailed = true;
             m_storageErrorShown = false;
-            auto index = path;
-            index += ".idx";
-            std::error_code ec;
-            std::filesystem::remove(index, ec);
             reportStorageError_("APX-LOAD", fmt::format("Could not read attempt {}. Reopen the level to retry automatic repair.", serial));
             return nullptr;
         }
