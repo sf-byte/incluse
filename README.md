@@ -1,7 +1,7 @@
 # Incluse
 
 > *Full disclosure: made by a programmer with the assistance of AI. Will hopefully be getting consistent updates, as long as there's interest, and time (I do still have to maintain my programming job).
-This is not an example of what I can do with programming, rather just a fun personal project, that I hope other people may be able to use to have fun*
+This is not an example of my programming, rather just a fun personal project, that I hope other people may be able to use to have fun*
 
 Incluse is a Geode mod that brings **Death Tracker** (`elohmrow.death_tracker`) and **Attempt Playback** (`manshoety.attemptplayback`) together into one screen, so you can click on any tracked run and actually watch that specific attempt play back—and see your Death Tracker stats while browsing recordings.
 

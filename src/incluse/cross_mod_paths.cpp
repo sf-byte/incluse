@@ -2,6 +2,7 @@
 #include <incluse/build_versions.hpp>
 
 #include <Geode/binding/LevelTools.hpp>
+#include <Geode/utils/cocos.hpp>
 #include <cvolton.level-id-api/EditorIDs.hpp>
 #include <asp/fs/std.hpp>
 
@@ -152,12 +153,9 @@ GJGameLevel* findLevelByDeathTrackerKey(std::string_view dtLevelKey, GJGameLevel
     if (typePart == "local") {
         if (auto* glm = GameLevelManager::sharedState()) {
             if (auto* mainLevels = glm->m_mainLevels) {
-                CCDictElement* elem = nullptr;
-                CCDICT_FOREACH(mainLevels, elem) {
-                    if (auto* lvl = typeinfo_cast<GJGameLevel*>(elem->getObject())) {
-                        if (lvl->m_levelID.value() == idVal) {
-                            return lvl;
-                        }
+                for (auto [k, lvl] : CCDictionaryExt<std::string_view, GJGameLevel*>(mainLevels)) {
+                    if (lvl && lvl->m_levelID.value() == idVal) {
+                        return lvl;
                     }
                 }
             }
@@ -168,12 +166,9 @@ GJGameLevel* findLevelByDeathTrackerKey(std::string_view dtLevelKey, GJGameLevel
     if (auto* glm = GameLevelManager::sharedState()) {
         if (typePart == "daily") {
             if (auto* dailyLevels = glm->m_dailyLevels) {
-                CCDictElement* elem = nullptr;
-                CCDICT_FOREACH(dailyLevels, elem) {
-                    if (auto* lvl = typeinfo_cast<GJGameLevel*>(elem->getObject())) {
-                        if (lvl->m_levelID.value() == idVal) {
-                            return lvl;
-                        }
+                for (auto [k, lvl] : CCDictionaryExt<std::string_view, GJGameLevel*>(dailyLevels)) {
+                    if (lvl && lvl->m_levelID.value() == idVal) {
+                        return lvl;
                     }
                 }
             }
