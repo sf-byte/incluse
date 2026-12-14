@@ -1,6 +1,7 @@
 #include "cross_mod_paths.hpp"
 #include <incluse/build_versions.hpp>
 
+#include <Geode/binding/LevelTools.hpp>
 #include <cvolton.level-id-api/EditorIDs.hpp>
 #include <asp/fs/std.hpp>
 
@@ -145,29 +146,36 @@ GJGameLevel* findLevelByDeathTrackerKey(std::string_view dtLevelKey, GJGameLevel
     }
 
     if (typePart == "editor") {
-        if (auto* llm = LocalLevelManager::get()) {
-            if (auto* levels = llm->m_localLevels) {
-                for (auto* lvl : CCArrayExt<GJGameLevel*>(levels)) {
-                    if (lvl && EditorIDs::getID(lvl) == idVal) {
-                        return lvl;
-                    }
-                }
-            }
-        }
-        return nullptr;
+        return EditorIDs::getLevelByID(idVal);
     }
 
     if (typePart == "local") {
         if (auto* glm = GameLevelManager::sharedState()) {
-            return glm->getMainLevel(idVal, true);
+            if (auto* mainLevels = glm->m_mainLevels) {
+                CCDictElement* elem = nullptr;
+                CCDICT_FOREACH(mainLevels, elem) {
+                    if (auto* lvl = typeinfo_cast<GJGameLevel*>(elem->getObject())) {
+                        if (lvl->m_levelID.value() == idVal) {
+                            return lvl;
+                        }
+                    }
+                }
+            }
         }
-        return nullptr;
+        return LevelTools::getLevel(idVal, false);
     }
 
     if (auto* glm = GameLevelManager::sharedState()) {
         if (typePart == "daily") {
-            if (auto* savedDaily = glm->getSavedDailyLevelFromLevelID(idVal)) {
-                return savedDaily;
+            if (auto* dailyLevels = glm->m_dailyLevels) {
+                CCDictElement* elem = nullptr;
+                CCDICT_FOREACH(dailyLevels, elem) {
+                    if (auto* lvl = typeinfo_cast<GJGameLevel*>(elem->getObject())) {
+                        if (lvl->m_levelID.value() == idVal) {
+                            return lvl;
+                        }
+                    }
+                }
             }
         }
         if (typePart == "gauntlet") {

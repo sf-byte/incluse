@@ -2,35 +2,211 @@ name: Build Incluse Geode Mod
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Optional platform filter (e.g. 'android64 ios'). Leave empty to build all."
+        required: false
+        default: ""
   push:
     branches:
       - "**"
 
+permissions:
+  contents: write
+  actions: read
+
 jobs:
+  select:
+    name: Select platforms & resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+      count: ${{ steps.filter.outputs.count }}
+      partial: ${{ steps.filter.outputs.partial }}
+      version: ${{ steps.filter.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version and target platforms
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          DISPATCH_PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          # 1. Resolve effective version (auto-increment patch if same as / behind last release)
+          with open("mod.json", "r", encoding="utf-8") as f:
+              mod_meta = json.load(f)
+
+          raw_mod_ver = mod_meta["version"].strip()
+          has_v_prefix = raw_mod_ver.startswith(("v", "V"))
+
+          semver_re = re.compile(
+              r"^(?:incluse-)?[vV]?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$"
+          )
+
+          def parse_ver(s: str):
+              m = semver_re.match(s.strip())
+              if not m:
+                  return None
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              pre = m.group(4)
+              return (major, minor, patch, pre)
+
+          def ver_cmp_key(parsed):
+              major, minor, patch, pre = parsed
+              # Release (no prerelease) sorts higher than prerelease of same X.Y.Z
+              return (major, minor, patch, 1 if pre is None else 0, pre or "")
+
+          def format_ver(parsed):
+              major, minor, patch, pre = parsed
+              base = f"{'v' if has_v_prefix else ''}{major}.{minor}.{patch}"
+              return f"{base}-{pre}" if pre else base
+
+          def bump_ver(parsed):
+              major, minor, patch, pre = parsed
+              if pre:
+                  m = re.match(r"^(.*?)(\d+)$", pre)
+                  if m:
+                      return (major, minor, patch, f"{m.group(1)}{int(m.group(2)) + 1}")
+              return (major, minor, patch + 1, None)
+
+          repo = os.environ["REPO"]
+          rel_res = subprocess.run(
+              ["gh", "api", f"/repos/{repo}/releases?per_page=30"],
+              capture_output=True,
+              text=True,
+          )
+
+          existing_tags = set()
+          release_versions = []
+          has_prior_release = False
+          if rel_res.returncode == 0 and rel_res.stdout.strip():
+              for rel in json.loads(rel_res.stdout):
+                  tag = (rel.get("tag_name") or "").strip()
+                  if not rel.get("draft", False) and any(
+                      (a.get("name") or "").endswith(".geode")
+                      for a in (rel.get("assets") or [])
+                  ):
+                      has_prior_release = True
+                  if tag:
+                      existing_tags.add(tag)
+                      p = parse_ver(tag)
+                      if p:
+                          release_versions.append(p)
+
+          mod_parsed = parse_ver(raw_mod_ver)
+          effective_version = raw_mod_ver
+
+          if mod_parsed and release_versions:
+              latest_rel = release_versions[0]
+              highest_rel = max(release_versions, key=ver_cmp_key)
+              ref_rel = highest_rel if ver_cmp_key(highest_rel) >= ver_cmp_key(latest_rel) else latest_rel
+
+              if ver_cmp_key(mod_parsed) <= ver_cmp_key(ref_rel) or raw_mod_ver in existing_tags:
+                  bumped = bump_ver(ref_rel)
+                  while format_ver(bumped) in existing_tags:
+                      bumped = bump_ver(bumped)
+                  effective_version = format_ver(bumped)
+                  print(
+                      f"mod.json version ({raw_mod_ver}) matches/trails last release "
+                      f"({format_ver(ref_rel)}); auto-incremented to {effective_version}"
+                  )
+              else:
+                  print(f"Using bumped mod.json version: {effective_version}")
+          else:
+              print(f"No prior semver release found; using mod.json version: {effective_version}")
+
+          # 2. Select platforms to rebuild from commit message (or workflow_dispatch input)
+          all_configs = [
+              {"name": "Windows", "os": "windows-2022", "target": ""},
+              {"name": "macOS", "os": "macos-latest", "target": ""},
+              {"name": "iOS", "os": "macos-latest", "target": "iOS"},
+              {"name": "Android32", "os": "ubuntu-latest", "target": "Android32"},
+              {"name": "Android64", "os": "ubuntu-latest", "target": "Android64"},
+          ]
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          text = (
+              os.environ.get("DISPATCH_PLATFORMS", "")
+              if event_name == "workflow_dispatch"
+              else os.environ.get("COMMIT_MSG", "")
+          )
+
+          want = set()
+          if text:
+              if re.search(r"\b(?:windows|win64)\b", text, re.IGNORECASE):
+                  want.add("Windows")
+              if re.search(r"\b(?:macos|mac)\b", text, re.IGNORECASE):
+                  want.add("macOS")
+              if re.search(r"\bios\b", text, re.IGNORECASE):
+                  want.add("iOS")
+              if re.search(r"\bandroid[-_ ]?32\b", text, re.IGNORECASE):
+                  want.add("Android32")
+              if re.search(r"\bandroid[-_ ]?64\b", text, re.IGNORECASE):
+                  want.add("Android64")
+              if re.search(r"\bandroid\b(?![-_ ]?(?:32|64)\b)", text, re.IGNORECASE):
+                  want.add("Android32")
+                  want.add("Android64")
+
+          if want and not has_prior_release:
+              print(
+                  f"Commit mentioned {sorted(want)}, but no prior .geode release exists yet; "
+                  "building all platforms."
+              )
+              selected = all_configs
+          elif want:
+              selected = [c for c in all_configs if c["name"] in want]
+          else:
+              selected = all_configs
+          partial = len(selected) < len(all_configs)
+
+          print(f"Commit/filter text: {text!r}")
+          print(f"Rebuilding ({len(selected)}/{len(all_configs)}): {[c['name'] for c in selected]}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"matrix={json.dumps(selected)}\n")
+              out.write(f"count={len(selected)}\n")
+              out.write(f"partial={'true' if partial else 'false'}\n")
+              out.write(f"version={effective_version}\n")
+          PY
+
   build:
+    needs: [select]
     strategy:
       fail-fast: false
       matrix:
-        config:
-        - name: Windows
-          os: windows-2022
-        - name: macOS
-          os: macos-latest
-        - name: iOS
-          os: macos-latest
-          target: iOS
-        - name: Android32
-          os: ubuntu-latest
-          target: Android32
-        - name: Android64
-          os: ubuntu-latest
-          target: Android64
+        config: ${{ fromJson(needs.select.outputs.matrix) }}
 
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Stamp resolved version into mod.json
+        shell: bash
+        env:
+          EFFECTIVE_VERSION: ${{ needs.select.outputs.version }}
+        run: |
+          PY_BIN="$(command -v python3 || command -v python)"
+          "$PY_BIN" -c '
+          import json, os
+          with open("mod.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          data["version"] = os.environ["EFFECTIVE_VERSION"]
+          with open("mod.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          '
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
@@ -40,18 +216,256 @@ jobs:
           target: ${{ matrix.config.target }}
 
   package:
-    name: Package builds
+    name: Package & Release
     runs-on: ubuntu-latest
-    needs: ['build']
+    needs: [select, build]
 
     steps:
-      - uses: geode-sdk/build-geode-mod/combine@main
-        id: build
+      - uses: actions/checkout@v4
+
+      - name: Combine multi-platform builds
+        if: needs.select.outputs.count != '1'
+        uses: geode-sdk/build-geode-mod/combine@main
+        id: combine
         with:
-          zstd: true
+          zstd: false
           optimize-pngs: true
 
-      - uses: actions/upload-artifact@v4
+      - name: Download single-platform build
+        if: needs.select.outputs.count == '1'
+        uses: actions/download-artifact@v4
         with:
-          name: Incluse Build Output
-          path: ${{ steps.build.outputs.build-output }}
+          merge-multiple: true
+          path: single-build
+
+      - name: Package all platforms into incluse-{version}.geode
+        id: prep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          CUR_RUN_ID: ${{ github.run_id }}
+          COUNT: ${{ needs.select.outputs.count }}
+          EFFECTIVE_VERSION: ${{ needs.select.outputs.version }}
+          COMBINED_OUTPUT: ${{ steps.combine.outputs.build-output }}
+        run: |
+          python3 - <<'PY'
+          import glob
+          import io
+          import json
+          import os
+          import shutil
+          import subprocess
+          import tempfile
+          import zipfile
+
+          with open("mod.json", "r", encoding="utf-8") as f:
+              mod_meta = json.load(f)
+
+          version = os.environ["EFFECTIVE_VERSION"].strip() or mod_meta["version"]
+          mod_id = mod_meta["id"]
+          release_name = f"incluse-{version}"
+
+          os.makedirs("dist", exist_ok=True)
+          final_geode = os.path.join("dist", f"{release_name}.geode")
+
+          source_geode = None
+          if os.environ.get("COUNT") == "1":
+              candidates = glob.glob("single-build/**/*.geode", recursive=True)
+              if candidates:
+                  source_geode = candidates[0]
+          else:
+              combined_out = os.environ.get("COMBINED_OUTPUT", "")
+              if combined_out and os.path.isfile(combined_out):
+                  source_geode = combined_out
+              elif combined_out and os.path.isdir(combined_out):
+                  candidates = glob.glob(os.path.join(combined_out, "**", "*.geode"), recursive=True)
+                  if candidates:
+                      source_geode = candidates[0]
+
+          if not source_geode:
+              candidates = [
+                  p for p in glob.glob("**/*.geode", recursive=True)
+                  if not p.startswith("dist/")
+              ]
+              if not candidates:
+                  raise RuntimeError("Could not locate built .geode file")
+              source_geode = candidates[0]
+
+          shutil.copy2(source_geode, final_geode)
+
+          expected_binaries = [
+              f"{mod_id}.dll",
+              f"{mod_id}.dylib",
+              f"{mod_id}.ios.dylib",
+              f"{mod_id}.android32.so",
+              f"{mod_id}.android64.so",
+          ]
+
+          def current_members():
+              with zipfile.ZipFile(final_geode, "r") as zf:
+                  return set(zf.namelist())
+
+          sources_log = {}
+          for b in expected_binaries:
+              if b in current_members():
+                  sources_log[b] = "rebuilt in this run"
+
+          def extract_members_from_geode(data: bytes, wanted: list[str]) -> dict[str, bytes]:
+              found = {}
+              try:
+                  with zipfile.ZipFile(io.BytesIO(data), "r") as src_zf:
+                      names = set(src_zf.namelist())
+                      for w in wanted:
+                          if w in names:
+                              found[w] = src_zf.read(w)
+                  return found
+              except Exception:
+                  # Fallback to 7z in case an older .geode archive used zstd compression
+                  with tempfile.TemporaryDirectory() as tmpdir:
+                      arc_path = os.path.join(tmpdir, "src.geode")
+                      out_dir = os.path.join(tmpdir, "out")
+                      with open(arc_path, "wb") as tf:
+                          tf.write(data)
+                      res = subprocess.run(
+                          ["7z", "x", "-y", arc_path, f"-o{out_dir}"],
+                          capture_output=True,
+                      )
+                      if res.returncode == 0:
+                          for w in wanted:
+                              cand = os.path.join(out_dir, w)
+                              if os.path.isfile(cand):
+                                  with open(cand, "rb") as bf:
+                                      found[w] = bf.read()
+                  return found
+
+          def backfill_from_geode_bytes(data: bytes, label: str):
+              present = current_members()
+              missing = [b for b in expected_binaries if b not in present]
+              if not missing:
+                  return
+              wanted = list(missing)
+              pdb_name = f"{mod_id}.pdb"
+              if f"{mod_id}.dll" in missing and pdb_name not in present:
+                  wanted.append(pdb_name)
+
+              extracted = extract_members_from_geode(data, wanted)
+              if not extracted:
+                  return
+
+              with zipfile.ZipFile(final_geode, "a", compression=zipfile.ZIP_DEFLATED) as dst_zf:
+                  for member, raw in extracted.items():
+                      if member not in current_members():
+                          dst_zf.writestr(member, raw)
+                          sources_log[member] = f"backfilled from {label}"
+                          print(f"Backfilled {member} from {label}")
+
+          repo = os.environ["REPO"]
+
+          # 1. Backfill any non-rebuilt platforms from previous GitHub Releases (never expire)
+          if [b for b in expected_binaries if b not in current_members()]:
+              rel_res = subprocess.run(
+                  ["gh", "api", f"/repos/{repo}/releases?per_page=10"],
+                  capture_output=True,
+                  text=True,
+              )
+              if rel_res.returncode == 0 and rel_res.stdout.strip():
+                  for rel in json.loads(rel_res.stdout):
+                      if not [b for b in expected_binaries if b not in current_members()]:
+                          break
+                      tag = rel.get("tag_name")
+                      if not tag:
+                          continue
+                      with tempfile.TemporaryDirectory() as rdir:
+                          dl = subprocess.run(
+                              ["gh", "release", "download", tag, "-p", "*.geode", "-D", rdir, "--clobber"],
+                              capture_output=True,
+                              text=True,
+                          )
+                          if dl.returncode == 0:
+                              for gpath in glob.glob(os.path.join(rdir, "*.geode")):
+                                  with open(gpath, "rb") as gf:
+                                      backfill_from_geode_bytes(
+                                          gf.read(),
+                                          f"release {tag} ({os.path.basename(gpath)})",
+                                      )
+
+          # 2. Fallback: backfill from recent workflow run artifacts (covers first release after partial runs)
+          if [b for b in expected_binaries if b not in current_members()]:
+              branch = os.environ.get("BRANCH", "")
+              cur_run_id = str(os.environ.get("CUR_RUN_ID", ""))
+              api_res = subprocess.run(
+                  ["gh", "api", f"/repos/{repo}/actions/artifacts?per_page=100"],
+                  capture_output=True,
+                  text=True,
+              )
+              if api_res.returncode == 0 and api_res.stdout.strip():
+                  artifacts = json.loads(api_res.stdout).get("artifacts", [])
+                  valid = [
+                      a for a in artifacts
+                      if not a.get("expired")
+                      and str(a.get("workflow_run", {}).get("id", "")) != cur_run_id
+                  ]
+                  same_branch = [
+                      a for a in valid
+                      if a.get("workflow_run", {}).get("head_branch") == branch
+                  ]
+                  other_branch = [
+                      a for a in valid
+                      if a.get("workflow_run", {}).get("head_branch") != branch
+                  ]
+                  for art in same_branch + other_branch:
+                      if not [b for b in expected_binaries if b not in current_members()]:
+                          break
+                      art_id = art["id"]
+                      art_name = art["name"]
+                      dl = subprocess.run(
+                          ["gh", "api", f"/repos/{repo}/actions/artifacts/{art_id}/zip"],
+                          capture_output=True,
+                      )
+                      if dl.returncode != 0 or not dl.stdout:
+                          continue
+                      try:
+                          with zipfile.ZipFile(io.BytesIO(dl.stdout), "r") as art_zf:
+                              for entry in art_zf.namelist():
+                                  if entry.endswith(".geode"):
+                                      backfill_from_geode_bytes(
+                                          art_zf.read(entry),
+                                          f"artifact '{art_name}' (run {art.get('workflow_run', {}).get('id')})",
+                                      )
+                      except Exception as exc:
+                          print(f"Could not inspect artifact {art_name}: {exc}")
+
+          print(f"=== Package summary for {final_geode} ===")
+          for b in expected_binaries:
+              print(f"  {b}: {sources_log.get(b, 'MISSING (never built yet)')}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"release_name={release_name}\n")
+              out.write(f"package_path={final_geode}\n")
+          PY
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.prep.outputs.release_name }}
+          path: ${{ steps.prep.outputs.package_path }}
+
+      - name: Publish incluse-{version} to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.prep.outputs.version }}
+          RELEASE_NAME: ${{ steps.prep.outputs.release_name }}
+          PACKAGE_PATH: ${{ steps.prep.outputs.package_path }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "$PACKAGE_PATH" --clobber
+            gh release edit "$VERSION" --title "$RELEASE_NAME"
+          else
+            gh release create "$VERSION" "$PACKAGE_PATH" \
+              --title "$RELEASE_NAME" \
+              --notes "Automated multi-platform build of Incluse (${VERSION})." \
+              --target "$TARGET_SHA"
+          fi

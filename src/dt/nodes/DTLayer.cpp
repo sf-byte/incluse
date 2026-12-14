@@ -3972,8 +3972,9 @@ void DTLayer::CleanGetStats() {
             if (robtopBest > 0)
                 portedGeneral.m_newBests.insert(robtopBest);
 
-            auto robtopPlaytime = static_cast<uint64_t>(std::max(0, m_Level->m_totalPlayTime)) * 1000000000ULL;
-            portedGeneral.m_playtimeGeneral.m_playtimeF0 = std::max(
+            // [INCLUSE] Explicit uint64_t types so LP64 (Android64) std::max deduction never mixes unsigned long and unsigned long long.
+            uint64_t const robtopPlaytime = static_cast<uint64_t>(std::max<int>(0, m_Level->m_totalPlayTime)) * uint64_t{1000000000};
+            portedGeneral.m_playtimeGeneral.m_playtimeF0 = std::max<uint64_t>(
                 portedGeneral.m_playtimeGeneral.m_playtimeF0,
                 robtopPlaytime
             );
