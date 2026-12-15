@@ -172,7 +172,7 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_bottomRightMenu->setAnchorPoint({1, .5f});
     m_bottomRightMenu->setPosition(ccp(m_size.width - 10, height / 2.5f  / 2) + ccp(0, 7.5f));
     m_bottomRightMenu->setLayout(SimpleAxisLayout::create(Axis::Row)
-        ->setGap(10)
+        ->setGap(5)
         ->setMainAxisScaling(AxisScaling::ScaleDown)
         ->setCrossAxisScaling(AxisScaling::ScaleDown)
         ->setMainAxisAlignment(MainAxisAlignment::Even)
@@ -182,8 +182,18 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_bottomRightMenu->setID("bottom-right-menu");
     m_mainLayer->addChild(m_bottomRightMenu);
 
+    auto makeDtFrameSprite = [](char const* ownFrame, char const* stockDtFrame) -> CCSprite* {
+        if (auto* frame = CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName(ownFrame)) {
+            return CCSprite::createWithSpriteFrame(frame);
+        }
+        if (auto* frame = CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName(stockDtFrame)) {
+            return CCSprite::createWithSpriteFrame(frame);
+        }
+        return CCSprite::createWithSpriteFrameName(ownFrame);
+    };
+
     // [INCLUSE] Bottom-left toolbar: Level Options (redirects to DT UI), Graphs, Calculator.
-    auto levelSpecificOptionsSpr = CCSprite::createWithSpriteFrameName("DTLevelOptionsBtn.png"_spr);
+    auto levelSpecificOptionsSpr = makeDtFrameSprite("DTLevelOptionsBtn.png"_spr, "elohmrow.death_tracker/DTLevelOptionsBtn.png");
     auto levelSpecificOptionsBtn = CCMenuItemSpriteExtra::create(
         levelSpecificOptionsSpr,
         this,
@@ -242,8 +252,8 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_groupsHolder->addChild(m_groupsBtn);
 
     // [INCLUSE] Bottom-right toolbar: Recordings + edit/settings buttons that redirect to Attempt Playback / Death Tracker UIs.
-    auto recordingsSpr = ButtonSprite::create("Recordings", "bigFont.fnt", "GJ_button_01.png");
-    recordingsSpr->setScale(0.45f);
+    auto recordingsSpr = ButtonSprite::create("Recordings", "bigFont.fnt", "GJ_button_01.png", 0.8f);
+    recordingsSpr->setScale(0.38f);
     auto recordingsBtn = CCMenuItemSpriteExtra::create(
         recordingsSpr,
         this,
@@ -252,8 +262,8 @@ bool DTLayer::init(GJGameLevel* const& level) {
     recordingsBtn->setID("incluse-recordings-button"_spr);
     m_bottomRightMenu->addChild(recordingsBtn);
 
-    auto playbackSettingsSpr = ButtonSprite::create("Playback", "bigFont.fnt", "GJ_button_02.png");
-    playbackSettingsSpr->setScale(0.45f);
+    auto playbackSettingsSpr = ButtonSprite::create("Playback", "bigFont.fnt", "GJ_button_02.png", 0.8f);
+    playbackSettingsSpr->setScale(0.38f);
     auto playbackSettingsBtn = CCMenuItemSpriteExtra::create(
         playbackSettingsSpr,
         this,
@@ -263,7 +273,7 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_bottomRightMenu->addChild(playbackSettingsBtn);
 
     auto labelsBtnSprBG = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
-    m_labelsBtnSpr = CCSprite::createWithSpriteFrameName("labelsBtn.png"_spr);
+    m_labelsBtnSpr = makeDtFrameSprite("labelsBtn.png"_spr, "elohmrow.death_tracker/labelsBtn.png");
     m_labelsBtnSpr->setPosition(labelsBtnSprBG->getContentSize() / 2);
     labelsBtnSprBG->addChild(m_labelsBtnSpr);
     labelsBtnSprBG->setScale(.75f);
@@ -276,7 +286,7 @@ bool DTLayer::init(GJGameLevel* const& level) {
     m_bottomRightMenu->addChild(labelsBtn);
 
     auto editLayoutBtnSprBG = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
-    m_editLayoutBtnSpr = CCSprite::createWithSpriteFrameName("layout_button.png"_spr);
+    m_editLayoutBtnSpr = makeDtFrameSprite("layout_button.png"_spr, "elohmrow.death_tracker/layout_button.png");
     m_editLayoutBtnSpr->setPosition(editLayoutBtnSprBG->getContentSize() / 2);
     editLayoutBtnSprBG->addChild(m_editLayoutBtnSpr);
     editLayoutBtnSprBG->setScale(.75f);
@@ -288,7 +298,7 @@ bool DTLayer::init(GJGameLevel* const& level) {
     editLayoutBtn->setID("incluse-edit-layout-button"_spr);
     m_bottomRightMenu->addChild(editLayoutBtn);
 
-    auto settingsBtnSpr = CCSprite::createWithSpriteFrameName("DTSettingsBtn.png"_spr);
+    auto settingsBtnSpr = makeDtFrameSprite("DTSettingsBtn.png"_spr, "elohmrow.death_tracker/DTSettingsBtn.png");
     settingsBtnSpr->setScale(.75f);
     auto settingsBtn = CCMenuItemSpriteExtra::create(
         settingsBtnSpr,
@@ -794,6 +804,9 @@ void DTLayer::UpdateSharedStats() {
 
     if (m_sessionSelector != nullptr)
         m_sessionSelector->setMaximumCount(m_sessionsOrder.m_grouping.size(), false);
+
+    // [INCLUSE] Refresh read-only .apx catalogs after m_linkedLevelsData is populated so linked levels match too.
+    refreshApxCatalogs();
 
     updateStaticGroupings();
 
@@ -4076,9 +4089,6 @@ void DTLayer::CleanGetStats() {
     }
 
     StatsManager::setCurrentLevel(m_Level);
-
-    // [INCLUSE] Scan read-only .apx catalogs across primary + linked levels before rendering labels.
-    refreshApxCatalogs();
 
     DTLayer::UpdateSharedStats();
 }

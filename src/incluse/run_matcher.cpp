@@ -21,10 +21,17 @@ int floorPercent(double p) {
 
 bool percentMatches(float apxPct, double dtPct, bool isExactDecimal) {
     if (dtPct >= 99.99 && apxPct >= 99.5f) return true;
+    double const apx = static_cast<double>(apxPct);
     if (isExactDecimal) {
-        return std::fabs(static_cast<double>(apxPct) - dtPct) <= 0.15;
+        // Attempt Playback samples getCurrentPercent() right before PlayerObject::update moves X on the fatal tick,
+        // whereas Death Tracker samples getCurrentPercent() inside destroyPlayer after PlayerObject::update moved X.
+        double const delta = apx - dtPct;
+        return delta >= -0.25 && delta <= 0.15;
     }
-    return floorPercent(apxPct) == floorPercent(dtPct);
+    int const dtFloor = floorPercent(dtPct);
+    if (floorPercent(apxPct) == dtFloor) return true;
+    // Allow 1-tick pre-death boundary crossing (e.g. APX 32.97% vs DT 33.01%).
+    return dtFloor > 0 && apx >= (static_cast<double>(dtFloor) - 0.20) && apx < static_cast<double>(dtFloor);
 }
 
 bool startPercentMatches(float apxStartPct, std::optional<double> dtStart, bool isExactDecimal) {
@@ -122,10 +129,13 @@ std::vector<MatchedAttempt> RunMatcher::findMatchesForRun(
             }
             if (!endOk) continue;
 
-            // Prefer normal runs for normal deaths/runs, and exact percentage proximity
+            // Prefer normal runs for normal deaths/runs, same integer bucket, and exact percentage proximity
             double score = 0.0;
             if (!a.practiceAttempt) score += 20.0;
             if (!bundle.isLinkedLevel) score += 5.0;
+            if (!exactEnd && !wantCompleted && floorPercent(a.endPercent) == floorPercent(run.m_end)) {
+                score += 15.0;
+            }
 
             double const endDiff = std::fabs(static_cast<double>(a.endPercent) - run.m_end);
             score -= endDiff * 10.0;
